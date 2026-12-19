@@ -1,0 +1,540 @@
+/* Perspective prototype. Plain script, no dependencies.
+   The map is an azimuthal projection centred on the home: every bearing is true, every straight line from
+   the centre is the shortest route, and distance is squeezed logarithmically so street and planet share one picture. */
+{
+const PV = window.PV, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const gbp = (n, d = 0) => '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+const num = (n, d = 0) => Number(n).toLocaleString('en-GB', { maximumFractionDigits: d });
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const profile = null;
+const DEMO = 'HX7 7BY';
+
+/* ---------- state ---------- */
+const S = { home: null, live: {}, thread: null, t: 0, tTo: 1, dmax: 20000, dTo: 20000,
+  ans: { band: 'D', salary: null, tenure: null, items: ['cotton t-shirt', 'banana', 'coffee'], visits: 3, spend: 4 } };
+const fresh = JSON.stringify(S.ans);
+
+/* ---------- geometry ---------- */
+const RAD = Math.PI / 180, EARTH = 6371;
+let cosH, sinH, lonH;
+const setOrigin = (lat, lon) => { cosH = Math.cos(lat * RAD); sinH = Math.sin(lat * RAD); lonH = lon * RAD; };
+const polar = (lat, lon) => { // distance km, unit vector (east, north)
+  const p = lat * RAD, dl = lon * RAD - lonH, cp = Math.cos(p), sp = Math.sin(p);
+  const y = Math.sin(dl) * cp, x = cosH * sp - sinH * cp * Math.cos(dl), h = Math.hypot(x, y);
+  return [EARTH * Math.atan2(h, sinH * sp + cosH * cp * Math.cos(dl)), h ? y / h : 0, h ? x / h : 1];
+};
+const dist = (lat, lon) => polar(lat, lon)[0];
+const way = km => km < 1 ? `${Math.round(km * 1000 / 10) * 10 || Math.round(km * 1000)} m` : km < 10 ? `${km.toFixed(1)} km` : `${num(Math.round(km))} km`;
+// Long edges are split so that coastlines bend correctly in the warped space.
+const ringP = (r, maxDeg) => {
+  const out = [];
+  for (let i = 0; i < r.length; i++) {
+    const [x, y] = r[i];
+    if (i && maxDeg) { const [a, b] = r[i - 1], n = Math.abs(x - a) > 180 ? 1 : Math.ceil(Math.hypot(x - a, y - b) / maxDeg); for (let k = 1; k < n && n < 200; k++) out.push(...polar(b + (y - b) * k / n, a + (x - a) * k / n)); }
+    out.push(...polar(y, x));
+  }
+  return Float32Array.from(out);
+};
+let shapes = {};
+const inUK = r => r.some(([x, y]) => x > -12 && x < 9 && y > 48 && y < 62);
+const buildShapes = streets => {
+  shapes = { land: [...PV.geo.near.map(r => ringP(r, .6)), ...PV.geo.world.filter(r => !inUK(r)).map(r => ringP(r, 4))] };
+  for (const k in streets) shapes[k] = streets[k].map(r => ringP(r, 0));
+};
+
+/* ---------- map ---------- */
+const cv = $('#map'), cx = cv.getContext('2d');
+let W = 0, H = 0, R = 0, CX = 0, CY = 0, dpr = 1;
+const D0 = .06;
+const radius = d => { const lin = d / S.dmax, lg = Math.log(1 + d / D0) / Math.log(1 + S.dmax / D0); return R * (lin + (lg - lin) * S.t); };
+const XY = (d, e, n) => { const r = radius(d); return [CX + r * e, CY - r * n]; };
+const trace = (rings, close) => {
+  cx.beginPath();
+  for (const a of rings) {
+    for (let i = 0; i < a.length; i += 3) { const r = radius(a[i]), x = CX + r * a[i + 1], y = CY - r * a[i + 2]; i ? cx.lineTo(x, y) : cx.moveTo(x, y); }
+    if (close) cx.closePath();
+  }
+};
+const css = getComputedStyle(document.documentElement), C = n => css.getPropertyValue('--' + n).trim();
+const COL = { sea: C('sea'), deep: C('deep'), land: C('land'), ink: C('ink'), signal: C('signal'), home: C('home') };
+const font = (w, s) => `${w} ${s}px "Schibsted Grotesk",system-ui,sans-serif`;
+let dash = 0;
+const PLACES = [['Greenwich', 51.4779, -.0015], ['Canary Wharf', 51.5054, -.0235], ['Lewisham', 51.4624, -.0101], ['Westminster', 51.4995, -.1248], ['Heathrow', 51.4677, -.4588], ['Brighton', 50.8225, -.1372], ['Cambridge', 52.2053, .1218], ['Oxford', 51.752, -1.2577], ['London', 51.5074, -.1278], ['Birmingham', 52.4862, -1.8904], ['Manchester', 53.4808, -2.2426], ['Cardiff', 51.4816, -3.1791], ['Edinburgh', 55.9533, -3.1883], ['Belfast', 54.5973, -5.9301], ['Paris', 48.8566, 2.3522], ['Dublin', 53.3498, -6.2603], ['Amsterdam', 52.3676, 4.9041], ['Madrid', 40.4168, -3.7038], ['Rome', 41.9028, 12.4964], ['Warsaw', 52.2297, 21.0122], ['Reykjavik', 64.1466, -21.9426], ['Oslo', 59.9139, 10.7522], ['Istanbul', 41.0082, 28.9784], ['Cairo', 30.0444, 31.2357], ['New York', 40.7128, -74.006], ['Lagos', 6.5244, 3.3792], ['Nairobi', -1.2921, 36.8219], ['Delhi', 28.6139, 77.209], ['Beijing', 39.9042, 116.4074], ['São Paulo', -23.5505, -46.6333], ['Cape Town', -33.9249, 18.4241], ['Sydney', -33.8688, 151.2093], ['Los Angeles', 34.0522, -118.2437]].map(([n, a, b]) => ({ n, ll: [a, b] }));
+
+const draw = () => {
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.fillStyle = COL.sea; cx.fillRect(0, 0, W, H);
+  if (!S.home) return;
+  cx.lineJoin = cx.lineCap = 'round';
+  cx.fillStyle = COL.land; trace(shapes.land, true); cx.fill();
+  const z = Math.max(.6, Math.min(2.2, radius(1) / 90));
+  const stroke = (k, col, w) => { if (shapes[k]?.length) { cx.strokeStyle = col; cx.lineWidth = w; trace(shapes[k]); cx.stroke(); } };
+  if (shapes.green) { cx.fillStyle = '#c9ddb5'; trace(shapes.green, true); cx.fill(); }
+  if (shapes.water) { cx.fillStyle = COL.sea; trace(shapes.water, true); cx.fill(); }
+  stroke('thames', COL.sea, 3.2 * z);
+  stroke('midrail', 'rgba(12,20,68,.16)', .7); stroke('trunk', 'rgba(12,20,68,.22)', 1);
+  stroke('minor', 'rgba(12,20,68,.38)', .9 * z); stroke('major', 'rgba(12,20,68,.75)', 1.7 * z); stroke('rail', 'rgba(29,51,181,.75)', 1.1 * z);
+
+  // distance rings
+  const scale = [];
+  cx.font = font(500, 13); cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  for (const d of [.1, 1, 10, 100, 1000, 10000]) {
+    const r = radius(d); if (r < 22 || r > R * 1.35) continue;
+    cx.strokeStyle = 'rgba(12,20,68,.28)'; cx.lineWidth = 1; cx.setLineDash([2, 5]); cx.beginPath(); cx.arc(CX, CY, r, 0, 7); cx.stroke(); cx.setLineDash([]);
+    const s = d < 1 ? '100 m' : num(d) + ' km', w = cx.measureText(s).width + 10, y = CY + r;
+    if (y < H - 84) { scale.push([CX - w / 2 - 3, y - 11, w + 6, 22]); cx.fillStyle = 'rgba(12,20,68,.82)'; cx.beginPath(); cx.roundRect(CX - w / 2, y - 9, w, 18, 4); cx.fill(); cx.fillStyle = '#fff'; cx.fillText(s, CX, y + 1); }
+  }
+
+  const named = [];
+  if (S.t > .85 || S.t < .05) for (const p of PLACES) { const q = p.p || (p.p = polar(p.ll[0], p.ll[1])); if (q[0] > S.dmax * 1.3 || q[0] < S.dmax / 2500 || (q[0] < 25 && S.home.region !== 'London')) continue; named.push([p, ...XY(...q)]); }
+
+  // threads
+  const nodes = S.thread ? (threadById(S.thread).nodes?.() || []) : idleNodes();
+  const taken = [[CX - 20, CY - 20, 40, 40], ...scale], placed = [];
+  const cap = $('#caption').getBoundingClientRect(), box = cv.getBoundingClientRect();
+  if ($('#caption').textContent) taken.push([cap.left - box.left, cap.top - box.top, cap.width, cap.height]);
+  taken.push([0, H - 78, W, 78]);
+  for (const n of nodes) {
+    const [d, e, nn] = n.p || (n.p = polar(n.ll[0], n.ll[1])), [x, y] = XY(d, e, nn);
+    if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
+    const on = !!S.thread, w = on ? Math.max(1.4, Math.min(11, n.w || 2)) : 1;
+    cx.strokeStyle = on ? COL.signal : 'rgba(255,74,38,.55)'; cx.lineWidth = w; cx.globalAlpha = n.faint ? .35 : 1;
+    if (n.status && n.status !== 'known' && n.status !== 'measured') cx.setLineDash([6, 5]);
+    cx.beginPath(); cx.moveTo(CX, CY); cx.lineTo(x, y); cx.stroke(); cx.setLineDash([]);
+    if (on && !calm.matches && S.t > .9) { // moving beads show which way things flow
+      const L = Math.hypot(x - CX, y - CY), dir = n.out ? 1 : -1;
+      cx.fillStyle = '#fff';
+      for (let k = ((dash * dir) % 46 + 46) % 46; k < L; k += 46) { cx.beginPath(); cx.arc(CX + (x - CX) * k / L, CY + (y - CY) * k / L, Math.max(1.3, w * .3), 0, 7); cx.fill(); }
+    }
+    cx.globalAlpha = 1;
+    placed.push([n, x, y, on ? 4 + Math.min(4, w * .5) : 3]);
+  }
+  for (const [n, x, y, r] of placed) { cx.fillStyle = COL.signal; cx.strokeStyle = '#fff'; cx.lineWidth = 1.6; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); cx.stroke(); }
+  // labels: first come first served, never on top of one another
+  let left = W < 500 ? 3 : 99;
+  for (const [n, x, y, r] of placed) {
+    if (!n.label || !left) continue;
+    cx.font = font(700, 14); const a = n.label, b = n.sub || way(n.p[0]);
+    const wa = cx.measureText(a).width; cx.font = font(500, 13); const w = Math.max(wa, cx.measureText(b).width) + 12, h = 37;
+    const spots = [[x + r + 5, y - h / 2], [x - r - 5 - w, y - h / 2], [x - w / 2, y - r - 5 - h], [x - w / 2, y + r + 5]];
+    if (x < CX) spots.unshift(spots.splice(1, 1)[0]);
+    const spot = spots.find(([l, t]) => l > 6 && t > 6 && l + w < W - 6 && t + h < H - 6 && !taken.some(q => l < q[0] + q[2] && l + w > q[0] && t < q[1] + q[3] && t + h > q[1]));
+    if (!spot) continue;
+    left--; taken.push([spot[0] - 2, spot[1] - 2, w + 4, h + 4]);
+    cx.fillStyle = '#fff'; cx.beginPath(); cx.roundRect(spot[0], spot[1], w, h, 5); cx.fill();
+    cx.textAlign = 'left'; cx.textBaseline = 'alphabetic'; cx.fillStyle = COL.ink;
+    cx.font = font(700, 14); cx.fillText(a, spot[0] + 6, spot[1] + 16); cx.font = font(500, 13); cx.fillStyle = '#4c5484'; cx.fillText(b, spot[0] + 6, spot[1] + 31);
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  }
+  for (const [p, x, y] of named) { // quiet names, only where there is room
+    cx.font = font(500, 13); const w = cx.measureText(p.n).width + 8, l = x - w / 2, t = y - 8; if (l < 6 || t < 6 || l + w > W - 6 || t + 16 > H - 6 || taken.some(q => l < q[0] + q[2] && l + w > q[0] && t < q[1] + q[3] && t + 16 > q[1])) continue;
+    taken.push([l, t, w, 16]); cx.lineWidth = 3.5; cx.strokeStyle = COL.land; cx.strokeText(p.n, x, y); cx.fillStyle = COL.ink; cx.fillText(p.n, x, y);
+  }
+  cx.fillStyle = COL.ink; cx.beginPath(); cx.arc(CX, CY, 9, 0, 7); cx.fill(); cx.fillStyle = COL.home; cx.beginPath(); cx.arc(CX, CY, 6, 0, 7); cx.fill();
+};
+
+let raf = 0, last = 0;
+const tick = now => {
+  raf = 0; const dt = Math.min(50, now - last || 16); last = now; let go = false;
+  if (Math.abs(S.tTo - S.t) > .0005) { S.t += Math.sign(S.tTo - S.t) * Math.min(Math.abs(S.tTo - S.t), dt / 2400); go = true; } else S.t = S.tTo;
+  const a = Math.log(S.dmax), b = Math.log(S.dTo);
+  if (Math.abs(b - a) > .002) { S.dmax = Math.exp(a + (b - a) * Math.min(1, dt / 160)); go = true; } else S.dmax = S.dTo;
+  if (S.thread && !calm.matches) { dash += dt * .028; go = true; }
+  draw(); if (go && !document.hidden) wake();
+};
+const wake = () => { raf ||= requestAnimationFrame(tick); };
+document.addEventListener('visibilitychange', () => { last = 0; wake(); });
+const size = new ResizeObserver(() => {
+  const b = cv.parentElement.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1); W = b.width; H = b.height;
+  cv.width = W * dpr; cv.height = H * dpr; R = Math.min(W, H - 60) * .5; if (W > H) R = Math.min(W * .5, H * .56); CX = W / 2; CY = (H - 40) / 2; wake();
+});
+size.observe(cv.parentElement);
+const setWarp = v => { S.tTo = v; if (calm.matches) S.t = v; $$('#warp button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === v)); caption(); wake(); };
+const setReach = d => { S.dTo = d; if (calm.matches) S.dmax = d; $$('#reachctl button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === d)); wake(); };
+$('#warp').onclick = e => { const b = e.target.closest('button'); if (b) setWarp(+b.dataset.v); };
+$('#reachctl').onclick = e => { const b = e.target.closest('button'); if (b) setReach(+b.dataset.d); };
+const caption = () => {
+  $('#caption').textContent = S.tTo === 0 ? 'This is how a map sees you.' : S.thread ? '' : 'This is how the world reaches you.';
+};
+
+/* ---------- live data ---------- */
+const get = async (u, ms = 12000) => { const r = await fetch(u, { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw Error(r.status); return r.json(); };
+const clock = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+// Two censuses for one small area, live from Nomis. Returns null when the boundaries cannot be compared.
+const census = async h => {
+  if (!/England|Wales/.test(h.country)) return null;
+  const lk = (await get(`https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/LSOA11_LSOA21_LAD22_EW_LU_v2/FeatureServer/0/query?where=LSOA21CD%3D%27${h.lsoa}%27&outFields=LSOA11CD,LSOA21CD&returnGeometry=false&f=json`)).features.map(f => f.attributes.LSOA11CD);
+  if (!lk.length) return null;
+  const back = (await get(`https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/LSOA11_LSOA21_LAD22_EW_LU_v2/FeatureServer/0/query?where=LSOA11CD%20IN%20(${lk.map(c => `%27${c}%27`).join(',')})&outFields=LSOA21CD&returnGeometry=false&f=json`)).features;
+  if (back.some(f => f.attributes.LSOA21CD !== h.lsoa)) return null; // a split: no fair comparison
+  const N = 'https://www.nomisweb.co.uk/api/v01/dataset/', was = lk.join(',');
+  const q = async (ds, geo, dim, cells, extra = '') => { const o = {}; for (const x of (await get(`${N}${ds}.data.json?geography=${geo}&measures=20100&${dim}=${cells}${extra}&select=geography_code,${dim},obs_value`)).obs) { const k = x[dim].value; o[k] = (o[k] || 0) + x.obs_value.value; } if (!Object.keys(o).length) throw Error('empty'); return o; };
+  const R = '&rural_urban=0', [p1, p2, t1, t2, c1, c2, d1, d2] = await Promise.all([q('NM_144_1', was, 'cell', '0', R), q('NM_2021_1', h.lsoa, 'c2021_restype_3', '0'), q('NM_537_1', was, 'c_tenhuk11', '0,1,8', R), q('NM_2072_1', h.lsoa, 'c2021_tenure_9', '0,1001,1004'), q('NM_548_1', was, 'cell', '0,1', R), q('NM_2063_1', h.lsoa, 'c2021_cars_5', '0,1'), q('NM_554_1', was, 'cell', '0,6', R), q('NM_2084_1', h.lsoa, 'c2021_hiqual_8', '0,6')]);
+  const pc = (o, k) => 100 * o[k] / o[0];
+  return { pop: [p1[0], p2[0]], rent: [pc(t1, 8), pc(t2, 1004)], own: [pc(t1, 1), pc(t2, 1001)], nocar: [pc(c1, 1), pc(c2, 1)], deg: [pc(d1, 6), pc(d2, 6)] };
+};
+// The register's own "medium" label includes garages and back doors, which can point at one household. So a scheme must say something
+// that shows it is substantial, and nothing that shows it is one person's home. Screening opinions are not permissions, so they go too.
+const BIG = /\b([2-9]|\d{2,4}|two|three|four|five|six|seven|eight|nine|ten|twelve)\b.{0,50}\b(dwellings|homes|apartments|flats|houses|residential units|bedspaces)\b|student accommodation|hotel|school|nursery|hospital|surgery|flood|bridge|station|supermarket|office (block|building)|mixed[- ]use|warehouse|solar farm|wind turbine|stadium|theatre|city chambers/i;
+const OPINION = /screening opinion|scoping opinion/i, SMALL = /lawful development|retrospective|garage|outbuilding|rear elevation|extension to (the )?(existing )?(dwelling|house|property)|single (domestic )?dwelling|change of use (of|from) .{0,40}(property|dwelling|house)/i;
+const bigScheme = x => /Full|Outline/.test(x.app_type) && !/\/HSE|\/HH/i.test(x.uid) && BIG.test(x.description) && !OPINION.test(x.description) && (x.app_size === 'Large' || !SMALL.test(x.description));
+const big = a => [...a].sort((x, y) => (y.size === 'Large') - (x.size === 'Large')); // larger first, newest first within each
+const isNews = i => i.news && Date.now() - new Date(i.voted) < 60 * 864e5; // a decision stops being news after two months
+const unread = i => i.read && Date.now() - new Date(i.read) > 60 * 864e5 ? 'when the register was last read, in ' + new Date(i.read).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : 'yet';
+const loadLive = async () => {
+  const h = S.home, mine = h.postcode, set = (k, v) => { if (S.home.postcode === mine) { S.live[k] = v; render(true); } };
+  const tryGet = async (k, f) => { try { set(k, await f()); } catch { set(k, null); } };
+  const jobs = [
+    tryGet('grid', async () => { // last complete half hour for Great Britain
+      const a = await get('https://data.elexon.co.uk/bmrs/api/v1/generation/outturn/summary'), x = a.at(-1), m = Object.fromEntries(x.data.map(d => [d.fuelType, d.generation]));
+      return { at: x.startTime, m };
+    }),
+    tryGet('mix', async () => { if (h.country === 'Northern Ireland') return null; const d = (await get('https://api.carbonintensity.org.uk/regional/postcode/' + h.outcode)).data[0]; const all = (await get('https://api.carbonintensity.org.uk/regional')).data[0].regions.filter(r => r.regionid <= 14).map(r => ({ n: r.shortname, v: r.intensity.forecast })).sort((x, y) => x.v - y.v);
+      return { region: d.shortname, ...d.data[0], all, rank: all.findIndex(r => r.n === d.shortname) + 1, far: Math.abs(all.at(-1).v - d.data[0].intensity.forecast) > Math.abs(all[0].v - d.data[0].intensity.forecast) ? all.at(-1) : all[0] }; }),
+    tryGet('cold', async () => { // how much heating the last year called for: degrees below 15.5, added up day by day
+      const d = (await get(`https://archive-api.open-meteo.com/v1/archive?latitude=${h.lat.toFixed(2)}&longitude=${h.lon.toFixed(2)}&start_date=2025-12-01&end_date=2026-11-30&daily=temperature_2m_mean`)).daily.temperature_2m_mean;
+      return d.reduce((a, t) => a + Math.max(0, 15.5 - (t ?? 15.5)), 0); }),
+    tryGet('nb', () => census(h)),
+    tryGet('wx', async () => (await get(`https://api.open-meteo.com/v1/forecast?latitude=${h.lat.toFixed(2)}&longitude=${h.lon.toFixed(2)}&current=temperature_2m,wind_speed_10m`)).current),
+    tryGet('mp', async () => {
+      const q = await get('https://members-api.parliament.uk/api/Location/Constituency/Search?take=20&searchText=' + encodeURIComponent(h.constituency));
+      const c = q.items.map(i => i.value).find(v => v.name.toLowerCase() === h.constituency.toLowerCase()) || q.items[0].value;
+      const el = (await get(`https://members-api.parliament.uk/api/Location/Constituency/${c.id}/ElectionResults`)).value.filter(e => !e.isNotional).sort((a, b) => b.electionDate.localeCompare(a.electionDate))[0];
+      const m = c.currentRepresentation?.member?.value;
+      return { name: m?.nameDisplayAs, party: m?.latestParty?.name, majority: el.majority, electorate: el.electorate, turnout: el.turnout, date: el.electionDate.slice(0, 10), title: el.electionTitle };
+    }),
+  ];
+  jobs.push(tryGet('near', async () => {
+    const saved = PV.nearby?.[mine]; if (saved) return { ...saved, saved: 1 };
+    const key = 'pl2:' + mine, kept = (() => { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } })(); if (kept) return kept;
+    const r = await get('https://www.planit.org.uk/api/applics/json?' + new URLSearchParams({ lat: h.lat.toFixed(4), lng: h.lon.toFixed(4), krad: 1.5, start_date: new Date(Date.now() - 548 * 864e5).toISOString().slice(0, 10), app_size: 'Medium,Large', pg_sz: 100, sort: '-start_date', select: 'uid,area_name,start_date,description,app_state,app_size,app_type,location,link,last_scraped' }), 30000);
+    const out = { at: new Date().toISOString(), stale: PV.nearby?.stale?.[h.districtName], items: r.records.filter(x => x.location && !PV.decisions?.some(i => i.app === x.link) && (PV.plain?.[x.link] || bigScheme(x))).map(x => ({ h: PV.plain?.[x.link]?.[0], date: x.start_date, size: x.app_size, state: x.app_state, open: x.app_state === 'Undecided', read: x.last_scraped, ll: [x.location.coordinates[1], x.location.coordinates[0]], link: x.link, t: PV.plain?.[x.link]?.[1] || x.description.replace(/\s+/g, ' ').replace(/^(.{200}[^ ]*) .*$/, '$1…') })).concat(PV.decisions || []).filter(i => dist(...i.ll) <= 1.55).sort((a, b) => (b.news || 0) - (a.news || 0)) };
+    try { sessionStorage.setItem(key, JSON.stringify(out)); } catch { /* private window */ } return out;
+  }));
+  if (h.region === 'London') jobs.push(tryGet('stops', async () => {
+    const s = (await get(`https://api.tfl.gov.uk/StopPoint?lat=${h.lat}&lon=${h.lon}&stopTypes=NaptanPublicBusCoachTram,NaptanMetroStation,NaptanRailStation&radius=700`)).stopPoints;
+    const near = s.filter(p => p.lines.length).map(p => ({ ...p, km: dist(p.lat, p.lon) })).sort((a, b) => a.km - b.km);
+    const first = near.find(p => p.modes.includes('bus')); let next = [];
+    if (first) next = (await get(`https://api.tfl.gov.uk/StopPoint/${first.naptanId}/Arrivals`)).sort((a, b) => a.timeToStation - b.timeToStation).slice(0, 3).map(a => ({ line: a.lineName, to: a.destinationName, min: Math.round(a.timeToStation / 60) }));
+    return { near, first, next };
+  }));
+  await Promise.allSettled(jobs);
+};
+
+/* ---------- helpers for panels ---------- */
+const tag = k => ({ measured: '<span class="tag">Measured</span>', modelled: '<span class="tag e">Modelled</span>', estimate: '<span class="tag e">Estimate</span>', national: '<span class="tag n">National figure, not yours</span>' }[k]);
+const bars = (rows, f) => { const m = Math.max(...rows.map(r => r.v), 1e-9); return '<div class="bars">' + rows.map(r => `<div class="bar${r.hot ? ' hot' : ''}"><span>${esc(r.l)}</span><span>${f(r.v)}</span><u style="--w:${(100 * r.v / m).toFixed(1)}%"></u></div>`).join('') + '</div>'; };
+const sources = (how, list) => `<details><summary>How we know, and what we don't</summary><p class="note">${how}</p><p class="note"><b>Measured</b> was counted or recorded. <b>Modelled</b> was worked out by an official body. <b>Estimate</b> is our own sum.</p><ul>${list.map(([t, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join('')}</ul></details>`;
+const council = () => PV.councils[S.home?.district];
+const PLAIN = { 'Housing (excl. housing benefit payments)': 'Housing', 'Housing (non-council-housing account)': 'Housing', 'Debt financing': 'Repaying loans', 'Debt & other financing': 'Repaying loans', 'Central administration': 'Running the council', 'Central services': 'Running the council', 'Debt & capital': 'Repaying loans and building things', 'GLA (police, fire, TfL, Mayor)': 'the Mayor of London, for police, fire and transport', 'Planning & economy': 'Planning and local business', 'Highways & transport': 'Roads and transport' };
+const FUEL = { wind: ['WIND'], gas: ['CCGT', 'OCGT'], nuclear: ['NUCLEAR'], biomass: ['BIOMASS'], hydro: ['NPSHYD', 'PS'] };
+const gridNow = () => {
+  const g = S.live.grid; if (!g) return null; const m = g.m, pos = k => Math.max(0, m[k] || 0);
+  const gen = Object.fromEntries(Object.entries(FUEL).map(([f, ks]) => [f, ks.reduce((s, k) => s + pos(k), 0)]));
+  const imp = Object.keys(m).filter(k => k.startsWith('INT')).reduce((s, k) => s + pos(k), 0), other = pos('OTHER') + pos('OIL') + pos('COAL');
+  const total = Object.values(gen).reduce((a, b) => a + b, 0) + imp + other, all = { ...gen, imports: imp, other };
+  const top = Object.entries(all).sort((a, b) => b[1] - a[1]); return { at: g.at, total, all, top, pct: k => 100 * all[k] / total };
+};
+const NAMES = { wind: 'Wind', gas: 'Gas', nuclear: 'Nuclear', biomass: 'Biomass', hydro: 'Hydro', imports: 'Cables from Europe', other: 'Other' };
+const PARL = [51.4995, -0.1248];
+
+/* ---------- tax, from published 2026-27 rules (England, Wales, NI; Scotland differs on income tax) ---------- */
+const SPEND = { 'Pensions, benefits and care': 407.3, 'Health': 257.5, 'Interest on the national debt': 130.3, 'Education': 125.7, 'Transport and the economy': 94, 'Defence': 65.4, 'Police, courts and prisons': 55.7, 'Running government': 35.2, 'Housing and community': 22.5, 'Environment': 19.2, 'Culture and sport': 15.1 };
+const SPENT = 1227.6;
+const SCOT = [[3967, .19], [16956, .2], [31092, .21], [62430, .42], [125140, .45], [Infinity, .48]], RUK = [[37700, .2], [125140, .4], [Infinity, .45]];
+const tax = g => {
+  const pa = g <= 100000 ? 12570 : Math.max(0, 12570 - (g - 100000) / 2); let t = Math.max(0, g - pa), it;
+  it = 0; let lo = 0; // bands are slices of taxable income, which is why the top one does not move when the allowance is withdrawn
+  for (const [hi, r] of S.home?.country === 'Scotland' ? SCOT : RUK) { if (t > lo) it += r * (Math.min(t, hi) - lo); lo = hi; }
+  const ni = .08 * Math.max(0, Math.min(g, 50284) - 12584) + .02 * Math.max(0, g - 50284); return { it, ni, all: it + ni };
+};
+
+const COLD = [['Land’s End', 1171], ['south-east London', 1508], ['central Glasgow', 2116]]; // same sum, same twelve months
+const coldLine = () => { const v = S.live.cold; if (!v) return '<p>Where you live changes how much it matters, because colder places need more heating.</p>';
+  const [n, o] = COLD.reduce((a, b) => Math.abs(b[1] - v) > Math.abs(a[1] - v) ? b : a), d = Math.round(100 * (v / o - 1));
+  return `<p>Over the last year, your postcode was cold enough to need about <b>${Math.abs(d)}% ${d > 0 ? 'more' : 'less'} heating</b> than ${n}. The same home on the same tariff would cost ${d > 0 ? 'more' : 'less'} to keep warm where you are. ${tag('estimate')}</p>`; };
+
+// Wales and Scotland publish council budgets on their own terms, so their page is worded separately.
+const councilAbroad = c => {
+  const W = c.nation === 'W', L = Object.keys(c.bands), b = c.bands[S.ans.band] ? S.ans.band : 'D', k = c.bands[b] / c.bandD_total, top = [...c.services].sort((x, y) => y.v - x.v), p = Math.round(100 * top[0].v / c.own), gov = W ? 'the Welsh Government' : 'the Scottish Government';
+  return `<div class="ask"><label>Your council tax band</label><div class="chips" data-chips="band">${L.map(x => `<button type="button" data-band="${x}" aria-pressed="${x === b}">${x}</button>`).join('')}</div><output>${gbp(c.bands[b])}</output> a year <small>before any discount${W ? ', using the average for the county' : ', not counting water and sewerage, which come on the same bill'}</small></div>
+    <p class="lead">The biggest share of what ${esc(c.name)} council spends, about <b>${p}p in every pound</b>, goes on ${esc(top[0].s.toLowerCase())}.</p>
+    ${bars(top.filter(s => s.v * k >= 1).map((s, i) => ({ l: PLAIN[s.s] || s.s, v: s.v * k, hot: !i })), x => gbp(x))}
+    <p class="note">Pounds a year from a Band ${b} bill, shared out by the council’s 2026-27 budget. ${tag('estimate')}</p>
+    ${Object.entries(c.parts).map(([n, v]) => `<p>Another <b>${gbp(v * k)}</b> is collected for others: ${esc(n)}.</p>`).join('')}
+    <h2>Who really pays</h2><p class="big">${Math.round(c.share)}%</p><p>is how much of ${esc(c.name)}’s general funding comes from council tax. The middle council in ${W ? 'Wales' : 'Scotland'} gets ${Math.round(c.mid)}%. The rest comes from ${gov} and business rates, so a budget vote in ${W ? 'Cardiff Bay' : 'Holyrood'} reaches your street too.</p>
+    ${sources(`${W ? 'Wales has nine bands, based on what homes were worth in 2003. Only the Band D average is published, so we worked out the other bands from the legal ratios. Spending is counted before grants for particular services are taken off.' : 'Scotland has eight bands, based on what homes were worth in 1991, and its higher bands pay more than in England. Spending is counted after grants and income for particular services are taken off. Police and fire are paid for nationally.'} England, Wales and Scotland each count this differently, so these figures should not be compared across borders.`, W ? [['Welsh Government: council tax levels 2026-27', 'https://www.gov.wales/council-tax-levels-april-2026-march-2027-html'], ['StatsWales', 'https://stats.gov.wales/']] : [['Scottish Government: local government finance', 'https://www.gov.scot/collections/local-government-finance-statistics/']])}`; };
+
+/* ---------- threads: each is one question, its places on the map, and its story ---------- */
+const THREADS = [
+{ id: 'power', dir: 'in', q: 'What is lighting my kitchen right now?', reach: 1100,
+  tease: () => { const g = gridNow(); const m = S.live.mix; return m ? `${m.intensity.forecast} g of CO₂ a unit where you are, ${m.far.v} g in ${m.far.n}` : g ? `${NAMES[g.top[0][0]]} is doing the most work at the moment` : S.live.grid === null ? 'The live feed is not answering' : 'Asking the grid…'; },
+  can: () => S.home.country !== 'Northern Ireland' || 'Northern Ireland runs on a separate all-island grid, which this prototype does not read yet.',
+  nodes: () => { const g = gridNow(), seen = {}; return PV.energy.filter(n => n.kind !== 'substation' || dist(n.lat, n.lon) < 5).filter(n => { const k = n.kind === 'substation' ? 'sub' : n.kind === 'gsp' ? 'gsp' : 0; if (!k) return true; if (k === 'gsp' && dist(n.lat, n.lon) > 60) return false; return !seen[k] && (seen[k] = 1); })
+      .map(n => ({ ll: [n.lat, n.lon], label: n.label, status: n.status, w: n.capacity_mw ? 1.5 + n.capacity_mw / 500 : 2, sub: n.sub, pri: n.capacity_mw || 1e5 })).sort((a, b) => b.pri - a.pri); },
+  html: () => {
+    const g = gridNow(), mx = S.live.mix; if (!g) return '<p class="lead">The live grid feed is not answering right now. Try again in a minute.</p>';
+    const [f, v] = g.top[0];
+    return `<p class="lead"><b>${NAMES[f]}</b> is supplying ${Math.round(100 * v / g.total)}% of Great Britain's electricity. Your kitchen light draws from that shared pool, the same one that turns the trains and cools the hospitals.</p>
+    ${bars(g.top.filter(r => r[1] > 0).map(([k, x], i) => ({ l: NAMES[k], v: 100 * x / g.total, hot: !i })), x => Math.round(x) + '%')}
+    <p class="note">Great Britain, half hour from ${clock(g.at)}. ${tag('measured')}</p>
+    ${mx ? `<h2>Closer to home</h2><p>Britain’s power does not have the same footprint everywhere. This half hour, a unit used in ${esc(mx.region)} is estimated to cause <b>${mx.intensity.forecast} g</b> of CO₂. In ${esc(mx.far.n)} it is <b>${mx.far.v} g</b>. ${tag('modelled')}</p>${bars([...new Map([mx.all[0], { n: mx.region, v: mx.intensity.forecast, me: 1 }, mx.all.at(-1)].map(r => [r.n, r])).values()].map(r => ({ l: r.n + (r.n === mx.region ? ' (you)' : ''), v: r.v, hot: r.n === mx.region })), x => x + ' g')}` : ''}
+    <h2>What you add</h2><p>The grid has to match supply to demand every second. Whatever you switch on is met within moments by a power station, a battery or a cable somewhere on this map turning up.</p>
+    ${sources('No one can trace a single electron. Power is pooled, so a wind farm feeds the same grid as you and does not “power your home”. The nearest substation on the map is the nearest one that volunteers have mapped; we cannot tell which one serves you, so its line is dashed. Generation counts large metered stations and leaves out most rooftop solar.', [['Elexon: generation by fuel type', 'https://bmrs.elexon.co.uk/generation-by-fuel-type'], ['NESO Carbon Intensity API', 'https://carbonintensity.org.uk/'], ['OpenStreetMap', 'https://www.openstreetmap.org/copyright']])}`; } },
+
+{ id: 'origins', dir: 'in', q: 'Where in the world do my clothes and food come from?', reach: 20000,
+  tease: () => 'T-shirts, bananas, coffee and more',
+  nodes: () => { const m = {}; for (const i of PV.supply.filter(s => S.ans.items.includes(s.item))) for (const o of i.origins.slice(0, 4)) { const k = o.c; (m[k] ||= { ll: o.ll, label: o.c, items: [], w: 0, status: o.dispatch ? 'inferred' : 'known' }).items.push(`${i.item} ${Math.round(o.w)}%`); m[k].w = Math.max(m[k].w, o.w / 6 + 1); }
+    return Object.values(m).sort((a, b) => b.w - a.w).map(n => ({ ...n, sub: n.items.slice(0, 2).join(', ') })); },
+  html: () => {
+    const sel = PV.supply.filter(s => S.ans.items.includes(s.item)), places = new Set(sel.flatMap(s => s.origins.slice(0, 4).map(o => o.c)));
+    const far = sel.flatMap(s => s.origins.slice(0, 1).map(o => ({ s, o, d: dist(...o.ll) }))).sort((a, b) => b.d - a.d)[0];
+    return `<p class="lead">${sel.length ? `Pick what you wore and ate today. These ${sel.length} things connect you to <b>${places.size} countries</b>, the furthest main source being ${esc(far.o.c)}, ${way(far.d)} away.` : 'Pick what you wore and ate today.'}</p>
+    <div class="chips" data-chips="items">${PV.supply.map(s => `<button type="button" data-item="${esc(s.item)}" aria-pressed="${S.ans.items.includes(s.item)}">${esc(s.item[0].toUpperCase() + s.item.slice(1))}</button>`).join('')}</div>
+    ${sel.map(s => `<h2>${esc(s.item[0].toUpperCase() + s.item.slice(1))}</h2>${season(s)}${bars(s.origins.slice(0, 4).map((o, i) => ({ l: o.c + (o.dispatch ? ' (shipped from)' : ''), v: o.w, hot: !i })), x => x.toFixed(0) + '%')}`).join('')}
+    <p class="note">Share of UK imports by weight, 12 months to October 2026. ${tag('national')}</p>
+    <div class="act"><b>Make it yours</b>Turn the label over. “Made in” on clothing, or the oval mark on milk, meat and fish, replaces a national average with a fact about the thing in your hand.</div>
+    ${sources('These are odds, not origins. They say where Britain’s imports come from, so they are a good guess at yours and no more. Goods from the EU are recorded by the country they were shipped from, which is why Belgium can appear for shoes it did not make. Food grown in Britain is not counted here.', [['HMRC UK Trade Info', 'https://www.uktradeinfo.com/']])}`; } },
+
+{ id: 'council', dir: 'out', q: 'What does my council tax actually do?', reach: 30,
+  tease: () => { const c = council(); return c?.nation ? `Band D is ${gbp(c.bandD_total)} in ${c.name}` : c?.ct_share_pct ? `It covers ${Math.round(c.ct_share_pct)}% of what ${c.name} spends` : 'Where the bill goes'; },
+  can: () => council() ? true : S.home.country === 'Northern Ireland' ? 'Northern Ireland has rates, not council tax. We have not added them yet.' : 'This council did not file a usable return this year.',
+  nodes: () => S.home.district === 'E09000023' ? [{ ll: [51.4452, -0.0207], label: 'Lewisham Council', sub: 'Catford', w: 6, out: 1, status: 'known' }, { ll: [51.5079, 0.0163], label: 'City Hall', sub: 'Police, fire, TfL', w: 3, out: 1, status: 'known' }] : [],
+  html: () => {
+    const c = council(); if (c.nation) return councilAbroad(c);
+    const b = S.ans.band, k = c.bands[b] / c.bandD_total, sv = (c.services || []).filter(s => s.a * k >= 1);
+    const cares = ['a', 'b'].map(m => Math.round(100 * (c.services || []).filter(s => /social care/i.test(s.s)).reduce((x, s) => x + s[m], 0) / c.authority_part_D)).sort((x, y) => x - y);
+    return `<div class="ask"><label>Your council tax band</label><div class="chips" data-chips="band">${'ABCDEFGH'.split('').map(x => `<button type="button" data-band="${x}" aria-pressed="${x === b}">${x}</button>`).join('')}</div><output>${gbp(c.bands[b])}</output> a year <small>before any discount</small></div>
+    ${sv.length ? `<p class="lead">Somewhere between <b>${cares[0]}p and ${cares[1]}p of every pound</b> that ${esc(c.name)}${c.two_tier ? ' and its county council keep' : ' keeps'} goes on social care for adults and children, depending on how you count government grants.</p>
+    ${bars(sv.map((s, i) => ({ l: PLAIN[s.s] || s.s, v: s.a * k, hot: i < 2 && /social care/i.test(s.s) })), x => gbp(x))}
+    <p class="note">Pounds a year from a Band ${b} bill, using the higher estimate for care. Budget for 2026-27. ${tag('estimate')}</p>` : '<p>This council did not submit the national return, so we can show the bill but not the split.</p>'}
+    ${Object.entries(c.precepts_D || {}).map(([n, v]) => `<p>Another <b>${gbp(v * k)}</b> is collected for others: ${esc(PLAIN[n] || n)}.</p>`).join('')}
+    ${c.ct_share_pct ? `<h2>The surprise</h2><p class="big">${Math.round(c.ct_share_pct)}%</p><p>is how much of ${esc(c.name)}’s spending comes from council tax. The middle English council raises ${Math.round(c.ct_share_england_median)}%. The rest is mostly government grants and business rates, so decisions in Westminster reach ${c.ct_share_pct < c.ct_share_england_median ? 'further into your street than most' : 'your street less than most'}.</p>` : ''}
+    ${sources(`Council tax is pooled with grants, so no pound is really labelled. We share it out by each service’s net budget after removing grants that can only be spent on that service. A second method, leaving those grants in, gives different answers: education moves the most${sv.find(s => s.s === 'Education') ? `, from ${gbp(sv.find(s => s.s === 'Education').a * k)} to ${gbp(sv.find(s => s.s === 'Education').b * k)}` : ''}. Treat the bars as proportions, not a receipt.`, [['MHCLG: council tax levels 2026-27', 'https://www.gov.uk/government/collections/council-tax-statistics'], ['MHCLG: local authority revenue budgets', 'https://www.gov.uk/government/collections/local-authority-revenue-expenditure-and-financing']])}`; } },
+
+{ id: 'law', dir: 'both', q: 'Which law could change my life next?', reach: 30,
+  tease: () => 'It depends on one thing: who owns your front door',
+  nodes: () => [{ ll: PARL, label: 'Parliament', w: 5, status: 'known' }],
+  html: () => {
+    const t = S.ans.tenure, mp = S.live.mp, ew = /England|Wales/.test(S.home.country);
+    const opts = { lease: 'I own a flat on a lease', private: 'I rent privately', social: 'I rent from a council or housing association', free: 'I own the freehold' };
+    const ask = `<div class="ask"><label>Which is closest to you?</label><div class="chips" data-chips="tenure">${Object.entries(opts).map(([k, l]) => `<button type="button" data-tenure="${k}" aria-pressed="${t === k}">${l}</button>`).join('')}</div><small>This answer stays on this page.</small></div>`;
+    const say = !t ? '<p class="lead">Parliament is working on dozens of bills. One answer from you is enough to find the one that matters most at your address.</p>' :
+      !ew && t !== 'social' ? `<p class="lead">Housing law is made separately in ${esc(S.home.country)}. The bill we would show you stops at the border, which is why a UK product has to know where each law applies.</p>` :
+      t === 'lease' ? `<p class="lead">A bill now in the Commons would <b>cap most existing ground rents at £250 a year</b>, then cut them to almost nothing after 40 years.</p>
+        <ul class="facts"><li>A law passed in 2024 already promises 990-year lease extensions and no “marriage value” in the price. Neither has started. This bill fixes flaws in that law so they can.</li><li>Losing your home over a breach of the lease would be abolished and replaced by a process with at least 28 days to put things right.</li><li>Half the homes in a block could choose to convert to commonhold, where today it takes all of them.</li></ul>
+        <h2>Where it has got to</h2><p>Second reading was on 15 December 2026. A committee is now due to go through it line by line and report by <b>4 March 2027</b>. The government aims to start the ground rent cap about six months after the bill becomes law.</p>
+        <div class="act"><b>What you can do before then</b>Find your lease and check the ground rent clause. Committee stage is when wording changes, so it is the best time to tell your MP how the bill would affect you.</div>` :
+      t === 'private' ? S.home.country !== 'England' ? `<p class="lead">The rules on damp, mould and repairs for private renters in ${esc(S.home.country)} are set by the Senedd, not Westminster. The consultation we would show a renter in England stops at the border.</p>` : `<p class="lead">You have until <b>31 December 2026</b> to comment on a change for private renters. Awaab’s Law sets deadlines for landlords to fix dangerous damp and mould. It is being extended to private renting in England, and the government is asking how that should work.</p>
+        <p>This is a consultation, so anyone can answer, and it is open for a few more days.</p>
+        <div class="act"><b>What you can do</b><a href="https://www.gov.uk/government/consultations/extending-awaabs-law-to-private-rented-tenancies-and-to-licences" target="_blank" rel="noopener">Read the consultation on GOV.UK</a> and answer it if you have something to say.</div>` :
+      t === 'social' ? (S.home.country === 'England' ? '<p class="lead">A bill that began in the House of Lords would make council tenants wait <b>10 years before they can use Right to Buy</b>. Today it is 3.</p><ul class="facts"><li>With some exceptions, you could only use Right to Buy once.</li><li>Private social landlords would have to tell the council before they sell a home.</li><li>There would be new tenancy protections for victims of domestic abuse.</li></ul><p>It is not law yet. MPs are due to look at it again on 7 January 2027, when it can still change.</p>' : `<p class="lead">The Social Housing Bill now in Parliament applies to England only, so it would not change things for you in ${esc(S.home.country)}.</p>`) :
+      `<p class="lead">The big housing bill in the Commons mostly concerns leases, so it may not touch you, <b>unless you pay an estate charge</b>.</p><p>If you own a house on a managed estate, the bill would remove a power that lets estate companies take drastic action over small unpaid charges. The government says up to 1.75 million homes are in this position.</p>`;
+    return ask + say + (mp?.name ? `<h2>Who speaks for you</h2><p><b>${esc(mp.name)}</b> (${esc(mp.party)}) is the MP for ${esc(S.home.constituency)}. <a href="https://members.parliament.uk/members/Commons" target="_blank" rel="noopener">Find their contact details</a>.</p>` : '') +
+    sources('The bill is not law and may change. For leaseholders, what it “would” do comes from the government’s own guide, so it describes intentions. For social tenants, it comes from the bill’s official explanatory notes. We have not read any amendments, and no committee dates had been set on 18 December 2026. Nothing here is legal advice.', [['Commonhold and Leasehold Reform Bill', 'https://bills.parliament.uk/bills/4331'], ['Social Housing Bill [HL]', 'https://bills.parliament.uk/'], ['Government guide to the leasehold bill', 'https://www.gov.uk/government/publications/guide-to-the-commonhold-and-leasehold-reform-bill/guide-to-the-commonhold-and-leasehold-reform-bill']]); } },
+
+{ id: 'gas', dir: 'in', q: 'How does news from abroad reach my heating?', reach: 8000,
+  tease: () => 'Wholesale gas is up 170% in a year. Bills are not, yet',
+  nodes: () => [{ ll: [60.5, 8.5], label: 'Norway', sub: '98% of piped gas imports', w: 9, status: 'known' }, { ll: [29.9, -93.9], label: 'United States', sub: '77% of shipped gas (Gulf coast shown)', w: 5, status: 'inferred' }],
+  html: () => `<p class="lead">European wholesale gas cost <b>nearly three times as much</b> last month as a year earlier. The gas price households pay is up 17%.</p>
+    <svg class="ch" id="gaschart" role="img" aria-label="Line chart: wholesale gas up 170 percent in the year to November 2026, household gas prices up 17 percent"></svg>
+    <p class="note">Both lines start at 100 in November 2025. Wholesale price converted to pounds. ${tag('national')}</p>
+    <h2>Why the gap?</h2><p>In the past, household prices have followed wholesale prices <b>many months later</b>, anywhere from about half a year to a year depending on the period you look at. If that happens again, more of this year’s rise is still on its way. That is a pattern in past data, not a forecast.</p>
+    <h2>What makes it yours</h2>${coldLine()}
+    ${sources('We compared yearly changes in the two prices. The delay that fits best changes with the years you choose, so we give a range. The energy price cap also shapes when bills move. We could not verify what set off this year’s rise, so we do not say. Import shares are by value for 2025, and Britain also produces its own gas. The heating comparison adds up how far each day’s average temperature fell below 15.5°C from December 2025 to November 2026. It ignores how well homes are insulated.', [['World Bank commodity prices', 'https://www.worldbank.org/en/research/commodity-markets'], ['ONS: CPI gas index', 'https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7du/mm23'], ['HMRC UK Trade Info', 'https://www.uktradeinfo.com/']])}`,
+  after: () => lines($('#gaschart'), [{ s: PV.series.gasWorld, n: 'Wholesale', hot: 1 }, { s: PV.series.gasRetail, n: 'Household' }], '202511') },
+
+{ id: 'nearby', dir: 'in', q: 'What might be built near me?', reach: 2,
+  tease: () => { const n = S.live.near; return n ? n.items.length ? `${n.items.length} larger scheme${n.items.length > 1 ? 's' : ''} in the last 18 months` : 'Nothing large in the last 18 months' : n === null ? 'The planning feed is not answering' : 'Asking the planning register…'; },
+  nodes: () => (S.live.near?.items || []).slice(0, 6).map((n, i) => ({ ll: n.ll, label: n.h || 'Larger scheme', sub: way(dist(...n.ll)), w: i ? 2 : 4, status: 'known' })),
+  html: () => { const n = S.live.near; if (!n) return `<p class="lead">${n === null ? 'The planning feed is not answering right now. It asks for about one request a minute, so try again shortly.' : 'Asking the planning register…'}</p>`;
+    const open = big(n.items.filter(i => i.open)), news = n.items.filter(isNews), top = open[0] || n.items[0], day = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const item = i => `<li><b>${esc(i.h || 'Larger scheme')}</b><br>${esc(i.t)}<br><small>${way(dist(...i.ll))} away. Received ${day(i.date)}. ${i.open ? 'No decision shown ' + unread(i) : esc(i.state)}. <a href="${esc(i.link)}" target="_blank" rel="noopener">${i.record ? 'Read the record' : 'See the application'}</a></small></li>`;
+    return `${n.stale ? `<p class="lead">We have had nothing new from ${esc(S.home.districtName)} since <b>${day(n.stale)}</b>, so recent applications will be missing.</p>` : ''}${top ? `<p class="lead">${news[0] ? `<b>${esc(news[0].h)}</b>, ${way(dist(...news[0].ll))} from you. ${open.length ? `Another ${open.length} larger scheme${open.length > 1 ? 's' : ''} near you ${open.length > 1 ? 'have' : 'has'} no decision on the register yet.` : ''}` : open.length ? `<b>${open.length} larger scheme${open.length > 1 ? 's' : ''}</b> within 1.5 km ${open.length > 1 ? 'have' : 'has'} no decision on the register yet.` : 'Every larger scheme near you from the last 18 months has been decided.'}</p><ul class="facts">${[...news, ...open, ...n.items.filter(i => !i.open && !i.news)].slice(0, 6).map(item).join('')}</ul>
+      ${open.length ? '<div class="act"><b>What you can do</b>Anyone can comment on an application, for or against, but usually only for a few weeks. Follow the link to the council’s own page to see if comments are still open.</div>' : ''}` : n.stale ? '' : '<p class="lead">No larger schemes were proposed within 1.5 km in the last 18 months.</p>'}
+    ${sources(`These are larger schemes only, within 1.5 km, from the last 18 months${n.at ? ', as of ' + day(n.at) : ''}. We leave out house extensions and other small applications because they can identify a neighbour. Being proposed does not mean it will be built. ${n.saved ? 'The summaries are ours, shortened from the council’s description.' : 'Items headed “Larger scheme” use the council’s own words, shortened. Other summaries are ours.'} PlanIt is run by one person and can lag: it still showed one scheme we checked as undecided nine days after councillors voted, so check the council’s own page.`, [['PlanIt, which gathers council planning registers', 'https://www.planit.org.uk/'], ...n.items.filter(i => i.src).flatMap(i => i.src)])}`; } },
+
+{ id: 'hour', dir: 'out', q: 'How far can I get in an hour?', reach: 60,
+  tease: () => { const n = S.live.stops?.next?.[0]; return n ? `The ${n.line} to ${n.to} is ${n.min < 1 ? 'due now' : n.min + ' min away'}` : 'Departures and journey times'; },
+  can: () => S.home.region === 'London' || 'Live journeys only cover London so far.',
+  nodes: () => [...(S.live.stops?.first ? [{ ll: [S.live.stops.first.lat, S.live.stops.first.lon], label: S.live.stops.first.commonName, w: 2, out: 1, status: 'known' }] : []), ...(isDemo() ? PV.reach.filter(r => r.m <= 60).sort((a, b) => dist(...b.ll) - dist(...a.ll)).map(r => ({ ll: r.ll, label: r.n, sub: `${r.m} min`, w: 1.6, out: 1, status: 'known' })) : [])],
+  html: () => {
+    const s = S.live.stops; if (!s) return '<p class="lead">The departures feed is not answering right now.</p>';
+    const top = PV.reach.filter(r => r.m <= 60).sort((a, b) => a.m - b.m), far = [...top].sort((a, b) => dist(...b.ll) - dist(...a.ll))[0];
+    return `${s.first ? `<p class="lead">Your nearest bus stop is about <b>${way(s.first.km)}</b> from the middle of your postcode.</p><ul class="facts">${s.next.map(n => `<li><b>${esc(n.line)}</b> to ${esc(n.to)}, ${n.min < 1 ? 'due now' : `in ${n.min} min`}</li>`).join('') || '<li>No buses due at the moment.</li>'}</ul><p class="note">${esc(s.first.commonName)}${s.first.stopLetter ? `, stop ${esc(s.first.stopLetter)}` : ''}, live from TfL. ${tag('measured')}</p>` : '<p class="lead">No stops within 700 m.</p>'}
+    ${isDemo() ? `<h2>On a Monday at 8.30</h2><p>Of ${PV.reach.length} places we tried, <b>${top.length}</b> are within an hour by public transport. The furthest is ${esc(far.n)}, ${way(dist(...far.ll))} away.</p>${bars([...top.slice(0, 8)].map(r => ({ l: r.n, v: r.m })), x => x + ' min')}<p class="note">Planned for 21 December 2026, so a Christmas-week timetable. ${tag('modelled')}</p>` : '<p>Journey times to a spread of places need about 50 planner calls per address, so we only worked them out for the demonstration postcode.</p>'}
+    ${sources('Journey times come from TfL’s planner for a hand-picked list of destinations, so this is a sample and not a full map of everywhere you could reach.', [['TfL Unified API', 'https://api.tfl.gov.uk/']])}`; } },
+
+{ id: 'neighbours', dir: 'in', q: 'How has my neighbourhood changed around me?', reach: 2,
+  tease: () => S.live.nb ? `The ${num(S.live.nb.pop[1])} people nearest to you, ten years apart` : 'Your few streets, ten years apart',
+  can: () => /England|Wales/.test(S.home.country) ? S.live.nb === null ? 'The census service is not answering, or this area’s boundary changed too much to compare fairly.' : true : `The census is run separately in ${S.home.country}. This prototype covers England and Wales.`,
+  nodes: () => [],
+  html: () => {
+    const n = S.live.nb; if (!n) return '<p class="lead">Reading two censuses…</p>';
+    const en = k => PV.place.rows.find(x => x.label.startsWith(k)).england, mv = ([a, b]) => Math.abs(b - a) < 1 ? `stayed at about ${b.toFixed(0)}%` : `${b > a ? 'rose' : 'fell'} from ${a.toFixed(0)}% to ${b.toFixed(0)}%`;
+    const all = [['Private renting', n.rent, en('Private')], ['Home ownership', n.own, en('Owned')], ['Homes with no car', n.nocar, en('No car')], ['Adults with a degree', n.deg, en('Level 4')]], big = [...all].sort((a, b) => Math.abs(b[1][1] - b[1][0]) - Math.abs(a[1][1] - a[1][0]))[0], g = 100 * (n.pop[1] / n.pop[0] - 1);
+    return `<p class="lead">The biggest change we found on your doorstep: <b>${big[0].toLowerCase()} ${mv(big[1])}</b> between 2011 and 2021.</p>
+    ${bars([{ l: big[0] + ' here, 2011', v: big[1][0] }, { l: big[0] + ' here, 2021', v: big[1][1], hot: 1 }, { l: 'England, 2021', v: big[2] }], x => x.toFixed(0) + '%')}
+    <p class="note">Census, for the ${num(n.pop[1])} people in your immediate area. ${tag('measured')}</p>
+    <ul class="facts">${all.filter(a => a !== big).map(a => `<li>${a[0]} ${mv(a[1])}. Across England it is ${a[2].toFixed(0)}%.</li>`).join('')}<li>The population ${Math.abs(g) < 3 ? 'barely moved' : g > 0 ? `grew by ${g.toFixed(0)}%` : `shrank by ${(-g).toFixed(0)}%`}: ${num(n.pop[0])} to ${num(n.pop[1])}.</li></ul>
+    ${isDemo() && PV.prices ? `<h2>What homes sell for</h2><p>The middle sale price went from <b>${gbp(PV.prices.a.m)}</b> in ${PV.prices.a.y} to <b>${gbp(PV.prices.b.m)}</b> in ${PV.prices.b.y}. The mix of homes sold changes from year to year, so this is not the change in any one home’s value. ${tag('measured')}</p>` : ''}
+    ${sources('We check that the boundary of your small area (' + esc(S.home.lsoa) + ') can be compared between the two censuses, and show nothing if it cannot. The 2021 census was taken during the pandemic, which may have affected where people were living. The next census is due in 2031.', [['Nomis: Census 2011 and 2021', 'https://www.nomisweb.co.uk/'], ['HM Land Registry price paid data', 'https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads']])}`; } },
+
+{ id: 'signal', dir: 'in', q: 'How does a message cross the ocean to me?', reach: 7000,
+  tease: () => 'Through a beach in Cornwall',
+  nodes: () => [...PV.conn.filter(n => n.kind === 'data_centre').slice(0, 1).map(n => ({ ll: [n.lat, n.lon], label: 'Docklands', sub: 'Where networks meet', w: 4, status: 'inferred' })), ...PV.conn.filter(n => n.id.startsWith('bude')).map(n => ({ ll: [n.lat, n.lon], label: 'Bude, Cornwall', sub: 'Cables come ashore', w: 5, status: 'inferred' })), ...PV.conn.filter(n => n.kind === 'cable' && /USA/.test(n.to || '') && n.path).slice(0, 2).map(n => ({ ll: n.path.at(-1), label: n.to.split(',')[0], sub: n.label.split(' (')[0] + ' cable', w: 3, status: 'inferred' })), ...PV.conn.filter(n => /^(broad|pevensey)/.test(n.id)).map(n => ({ ll: [n.lat, n.lon], label: n.label, sub: 'Cable to the continent', w: 2, status: 'inferred' }))],
+  html: () => `<p class="lead">A message from New York almost never comes by satellite. It runs along the Atlantic seabed, often <b>comes ashore at a beach in Cornwall</b>, and may pass through a handful of buildings in London’s Docklands before it reaches you.</p>
+    <ul class="facts"><li><b>Docklands</b> is ${way(dist(51.498842, -.014327))} from you. Hundreds of networks connect to one another in a few buildings there.</li><li><b>Bude</b> is ${way(dist(50.82811, -4.5444))} away. Cables including Apollo, Amitié and Grace Hopper land there.</li>${isDemo() ? '<li><b>Every home in your postcode</b> can get gigabit broadband. </li>' : ''}</ul>
+    ${sources('We know where the cables land and where networks meet. We do not know the route any one message takes, so every line here is dashed. Lines run straight from you to each place and do not follow the cable.' + (isDemo() ? ' Broadband figures are Ofcom’s for July 2025.' : ''), [['TeleGeography submarine cable map (CC BY-NC-SA)', 'https://www.submarinecablemap.com/'], ['PeeringDB', 'https://www.peeringdb.com/'], ['Ofcom Connected Nations 2025', 'https://www.ofcom.org.uk/phones-and-broadband/coverage-and-speeds']])}` },
+
+{ id: 'state', dir: 'out', q: 'What do I put in, and where does it go?', reach: 30,
+  tease: () => 'Where each £1 of public money goes',
+  nodes: () => [{ ll: [51.5050, -0.1276], label: 'The Treasury', sub: 'Your tax joins everyone’s', w: 7, out: 1, status: 'known' }],
+  html: () => { const s = S.ans.salary, src = extra => sources('Taxes are not earmarked, so this shows proportions and not a route your money took.' + extra, [['GOV.UK: income tax rates', 'https://www.gov.uk/income-tax-rates'], ['HM Treasury: public spending statistics (PESA) 2026', 'https://www.gov.uk/government/collections/public-expenditure-statistical-analyses-pesa']]);
+    if (s == null) return `<p class="lead">Out of every £1 the state spends, about <b>${Math.round(100 * 407.3 / SPENT)}p goes on pensions, benefits and care</b>, and ${Math.round(100 * 130.3 / SPENT)}p pays interest on past borrowing.</p>${bars(Object.entries(SPEND).map(([l, v], i) => ({ l, v: 100 * v / SPENT, hot: !i })), x => x.toFixed(0) + 'p')}<p class="note">UK public spending in 2025-26. ${tag('national')}</p><div class="ask"><label>See it in pounds</label><div class="chips"><button type="button" data-salary="35000">Try a salary</button></div><small>It stays on this page.</small></div>${src('')}`;
+    const t = tax(s), day = t.all / 365;
+    return `<div class="ask"><label for="salary">Yearly salary before tax</label><output id="salout">${gbp(s)}</output><input type="range" id="salary" min="10000" max="150000" step="1000" value="${s}"><small>An example, not a guess about you. It stays on this page.</small></div>
+    <p class="lead">You would pay <b>${gbp(t.all)}</b> in income tax and National Insurance this year, or ${gbp(day, 2)} a day.</p>
+    ${bars(Object.entries(SPEND).map(([l, v]) => ({ l, v: t.all * v / SPENT, hot: l === Object.keys(SPEND)[0] })), x => gbp(x))}
+    <p class="note">Shared out in proportion to public spending in 2025-26. ${tag('estimate')}</p>
+    <h2>Read it the other way</h2><p>It takes the income tax and National Insurance of about <b>${num(Math.max(1, 14284 / t.all), 1)} people like this</b> to fund one average person’s public services, at ${gbp(14284)} a head. That figure leaves out defence and debt interest, which cannot be tied to a place. The rest of the money comes from VAT, employers, companies and borrowing.</p>
+    ${src(' It leaves out VAT, council tax, student loans, pension contributions and the National Insurance your employer pays. National Insurance is worked out on weekly limits times 52.' + (S.home.country === 'Scotland' ? ' Scottish income tax rates are used.' : ''))}`; } },
+
+{ id: 'matter', dir: 'out', q: 'What difference does one person make?', reach: 12,
+  tease: () => 'Your vote, and your regular coffee',
+  nodes: () => [{ ll: PARL, label: 'Your vote', w: 3, out: 1, status: 'known' }],
+  html: () => { const m = S.live.mp, y = S.ans.visits * S.ans.spend * 52, lo = 100 * y / 386000, hi = 100 * y / 100000, non = m && m.electorate - m.turnout;
+    return `${m ? `<p class="lead">In ${esc(S.home.constituency)}, <b>${num(non)} people who could have voted did not</b>. The winner’s margin was ${num(m.majority)}.</p>
+    ${bars([{ l: 'Registered but did not vote', v: non, hot: 1 }, { l: 'Winning margin', v: m.majority }], x => num(x))}<p class="note">${esc(m.title)}. ${tag('measured')}</p>` : '<p class="lead">The election feed is not answering right now.</p>'}
+    <h2>At your local café</h2>
+    <div class="ask"><label for="visits">Visits a week: <span id="vout">${S.ans.visits}</span></label><input type="range" id="visits" min="0" max="14" value="${S.ans.visits}"><label for="spend">Spend each time: <span id="sout">${gbp(S.ans.spend, 2)}</span></label><input type="range" id="spend" min="1" max="15" step="0.5" value="${S.ans.spend}"></div>
+    <p>You bring in about <b>${gbp(y)} a year</b>. For a typical independent café, that is ${lo.toFixed(1)}% to ${hi.toFixed(1)}% of everything it takes${y > 0 ? `. Around <b>${num(Math.round(100000 / y))} to ${num(Math.round(386000 / y))} people like you</b> keep the doors open` : ''}. ${tag('estimate')}</p>
+    ${sources('The café range uses two published averages for UK independents that disagree: about £100,000 a year at the low end (Sage) and £386,000 (£5.1bn of sales across 13,211 shops, World Coffee Portal). It is not based on any real café near you.', [['UK Parliament: election results', 'https://members.parliament.uk/constituencies'], ['World Coffee Portal: independents report 2026', 'https://www.worldcoffeeportal.com/industry-report/the-independents-report-uk-2026/']])}`; } },
+];
+// Where the calendar matters: compare this month's main source with the one six months away
+const season = s => { const m = new Date().getMonth() + 1, o = (m + 5) % 12 + 1, a = s.months?.[m]?.[0], b = s.months?.[o]?.[0], mon = x => new Date(2026, x - 1).toLocaleDateString('en-GB', { month: 'long' }); return a && b && a[0] !== b[0] && Math.max(a[1], b[1]) >= 40 && s.item === 'tomato' ? `<p>It depends on the season. In ${mon(m)}, the biggest source is <b>${esc(a[0])}</b> (${a[1]}%). By ${mon(o)} it is <b>${esc(b[0])}</b> (${b[1]}%).</p>` : ''; };
+const threadById = id => THREADS.find(t => t.id === id);
+const isDemo = () => false;
+const idleNodes = () => ['origins', 'power', 'hour'].flatMap(id => { const t = threadById(id); return t.can && t.can() !== true ? [] : t.nodes().slice(0, 9); }).map(n => ({ ...n, p: null, label: '' }));
+
+/* ---------- line chart, indexed to 100 at a base month ---------- */
+const lines = (svg, set, base) => {
+  if (!svg) return; const w = svg.clientWidth, h = 190, ks = Object.keys(set[0].s).filter(k => k >= base && set.every(x => x.s[k])), v = set.map(x => ks.map(k => 100 * x.s[k] / x.s[base]));
+  const top = Math.max(...v.flat()) * 1.06, X = i => 4 + i * (w - 96) / (ks.length - 1), Y = y => h - 24 - (y - 60) / (top - 60) * (h - 34), mon = k => new Date(+k.slice(0, 4), +k.slice(4) - 1).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+  svg.innerHTML = `<line x1="0" x2="${w - 92}" y1="${Y(100)}" y2="${Y(100)}" stroke="#d5d9e8"/><text x="0" y="${h - 4}">${mon(ks[0])}</text><text x="${w - 92}" y="${h - 4}" text-anchor="end">${mon(ks.at(-1))}</text>` +
+    v.map((a, j) => `<polyline fill="none" stroke="${set[j].hot ? COL.signal : COL.sea}" stroke-width="3.5" stroke-linejoin="round" points="${a.map((y, i) => `${X(i)},${Y(y)}`)}"/><text x="${w - 84}" y="${Y(a.at(-1)) - 2}" font-weight="700">${set[j].n}</text><text x="${w - 84}" y="${Y(a.at(-1)) + 14}">+${Math.round(a.at(-1) - 100)}%</text>`).join('');
+};
+
+/* ---------- what each topic leads to: a real link in the world, said in a sentence ---------- */
+const NEXT = {
+  power: () => { const g = gridNow(); return ['gas', g ? `Gas made ${Math.round(g.pct('gas'))}% of Britain’s electricity just now, and its price is set abroad.` : 'Gas makes part of Britain’s electricity, and its price is set abroad.']; },
+  gas: () => ['origins', 'Most of the gas that comes by ship is American. Your breakfast has travelled too.'],
+  origins: () => ['signal', 'Goods cross the ocean on ships. Messages cross it on the seabed.'],
+  signal: () => ['power', 'The buildings that pass on your messages run on the same grid as your kitchen.'],
+  council: () => ['nearby', 'The same council decides most of what gets built around you.'],
+  nearby: () => ['neighbours', 'New homes change who lives nearby. This is how it has already changed.'],
+  neighbours: () => { const n = S.live.nb; return ['law', n ? `About ${Math.round(n.rent[1])}% of homes around you are rented privately, and the rules for renting are changing.` : 'Rules for renting and leases are changing.']; },
+  law: () => ['matter', 'Your MP gets a vote on these bills. This is how close your own vote came to choosing them.'],
+  matter: () => ['state', 'The MPs chosen that day also vote on the Budget.'],
+  state: () => ['council', 'Some of that money comes back to your council as a grant.'],
+  hour: () => ['council', 'Part of every London council tax bill helps pay for transport.'],
+};
+const onward = id => { const n = NEXT[id]?.(); if (!n) return ''; let t = threadById(n[0]), s = n[1]; for (let i = 0; t.can && t.can() !== true && i < 4; i++) { const m = NEXT[t.id]?.(); t = threadById(m[0]); s = m[1]; } return t.id === id ? '' : `<div class="next"><h2>Where this leads</h2><p>${s}</p><button type="button" data-thread="${t.id}"><b>${t.q}</b><i aria-hidden="true">→</i></button></div>`; };
+
+/* ---------- panel ---------- */
+const home = () => {
+  const h = S.home, g = gridNow(), c = council(), w = S.live.wx, mp = S.live.mp, bits = [];
+  if (g && h.country !== 'Northern Ireland') bits.push(`${NAMES[g.top[0][0]]} is making <b>${Math.round(100 * g.top[0][1] / g.total)}%</b> of Great Britain’s electricity`);
+  if (S.live.stops?.next?.[0]) { const n = S.live.stops.next[0]; bits.push(`the ${esc(n.line)} to ${esc(n.to)} is ${n.min < 1 ? 'pulling in' : `<b>${n.min} minute${n.min > 1 ? 's' : ''}</b> away`}`); }
+  if (c?.ct_share_pct) bits.push(`council tax covers ${c.ct_share_pct < c.ct_share_england_median ? 'just ' : ''}<b>${Math.round(c.ct_share_pct)}%</b> of what ${esc(c.name)} spends`);
+  else if (mp) bits.push(`<b>${num(mp.electorate - mp.turnout)}</b> of your neighbours in ${esc(h.constituency)} did not vote last time`);
+  const you = isDemo() && profile?.first ? esc(profile.first) + ', you' : 'You';
+  const row = t => `<li><button type="button" data-thread="${t.id}"><div><b>${t.q}</b><span>${esc(t.tease())}</span></div><i aria-hidden="true">${t.dir === 'in' ? '←' : t.dir === 'out' ? '→' : '↔'}</i></button></li>`;
+  const can = t => !t.can || t.can() === true, yes = THREADS.filter(can), no = THREADS.filter(t => !can(t));
+  const near = S.live.near?.items || [], news = near.filter(isNews), open = big(near.filter(i => i.open)), mx = S.live.mix, now = [];
+  if (news[0]) now.push(['nearby', news[0].h, `${way(dist(...news[0].ll))} from you. ${news[0].when}`]);
+  if (!news[0] && open[0]) now.push(['nearby', open[0].h ? `${open[0].h}, ${way(dist(...open[0].ll))} away` : `A larger scheme is proposed ${way(dist(...open[0].ll))} away`, `Proposed ${new Date(open[0].date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. No decision shown ${unread(open[0])}`]);
+  if (h.country === 'England' && new Date() < new Date('2027-01-01')) now.push(['law', 'New rules on damp and mould for private renters', 'You can have your say until 31 December']);
+  if (mx) now.push(['power', mx.rank <= 4 ? `Your electricity is among the cleanest in Britain right now` : mx.rank >= 11 ? `Your electricity is among the most polluting in Britain right now` : mx.far.v > mx.intensity.forecast ? `Electricity in ${mx.far.n} is ${num(mx.far.v / Math.max(1, mx.intensity.forecast), 1)} times as polluting as yours right now` : `Your electricity is more polluting than most of Britain’s right now`, `${mx.intensity.forecast} g of CO₂ a unit in ${mx.region}, ${mx.far.v} g in ${mx.far.n}`]);
+  else if (bits[0]) now.push([c ? 'council' : 'matter', bits.at(-1).replace(/<\/?b>/g, '').replace(/^./, m => m.toUpperCase()), 'See why']);
+  const st = PV.stories?.[h.postcode]?.[0];
+  return `<h1>${you === 'You' ? 'See' : esc(profile.first) + ', see'} what reaches your front door, and what you send back.</h1>
+    <p class="lead">Type a postcode to see which power stations, laws, shipping routes and council decisions touch it, and where your money and your vote go.</p>
+    ${now.length ? `<ul class="now"><h2>${w ? `${esc(h.ward || h.districtName)}, ${Math.round(w.temperature_2m)}°C` : 'Around you now'}</h2>${now.map(([id, a, b]) => `<li><button type="button" data-thread="${id}"><b>${esc(a)}</b><small>${esc(b)}</small></button></li>`).join('')}</ul>` : '<p>Gathering what is happening around you…</p>'}
+    ${['G2 1DU', 'HX7 7BY'].includes(h.postcode) ? '<p class="note">We checked four weeks of the public records we could read, up to 18 December, and found no local decision worth interrupting you for.</p>' : ''}
+    ${st ? `<section class="story"><h2>${esc(st.h)}</h2>${st.p.map(x => `<p>${esc(x)}</p>`).join('')}${sources(esc(st.how), st.src)}</section>` : ''}
+    <p class="note">Every line on the map runs from ${isDemo() && profile?.address ? esc(profile.address) : esc(h.postcode)} in its true direction. Dashed lines are our best guess.</p>
+    <ul class="threads"><h2>What the world brings to you</h2>${yes.filter(t => t.dir !== 'out').map(row).join('')}<h2>What you bring to the world</h2>${yes.filter(t => t.dir === 'out').map(row).join('')}</ul>${no.length ? `<p class="note missing"><b>Not ready for this postcode:</b> ${no.map(t => `${t.q} ${esc(t.can())}`).join(' ')}</p>` : ''}
+    <h2>See it from somewhere else</h2><p>Type any UK postcode at the top, or try one of these.</p><div class="chips">${[...(isDemo() ? [] : []), ...EXAMPLES.filter(e => e[0] !== h.postcode)].map(([p, n]) => `<button type="button" data-pc="${p}">${n}</button>`).join('')}</div>`;
+};
+const render = keep => {
+  const p = $('#panel'), sc = $('#side').scrollTop, open = keep && p.querySelector('details')?.open, act = document.activeElement?.id;
+  if (!S.home) return;
+  const t = S.thread && threadById(S.thread), ok = t && (t.can ? t.can() : true);
+  p.innerHTML = t ? `<button type="button" class="back" data-back>← All connections</button><h1>${t.q}</h1>${ok === true ? t.html() + onward(t.id) : `<p class="lead">${esc(ok)}</p>`}` : home();
+  if (open && p.querySelector('details')) p.querySelector('details').open = true;
+  if (keep) { $('#side').scrollTop = sc; if (act && document.getElementById(act)) document.getElementById(act).focus({ preventScroll: true }); }
+  if (t && ok === true) t.after?.();
+  const to = [...new Set((S.thread && ok === true ? t.nodes?.() || [] : []).map(n => n.label).filter(Boolean))].slice(0, 8);
+  cv.setAttribute('aria-label', `A map centred on ${S.home.postcode}, with distance squeezed so the street and the planet both fit.${to.length ? ' Lines run to ' + to.join(', ') + '.' : ''}`);
+  wake();
+};
+const follow = (id, push = true) => {
+  S.thread = threadById(id) ? id : null; caption(); render(); setReach(S.thread ? threadById(id).reach : 20000); if (S.tTo !== 1) setWarp(1);
+  $('#side').scrollTop = 0; if (innerWidth <= 860 && scrollY > 10) scrollTo({ top: 0 }); if (push) { history.pushState(null, '', S.thread ? '#' + id : location.pathname + location.search); $('#panel').focus({ preventScroll: true }); }
+};
+addEventListener('popstate', () => follow(location.hash.slice(1), false));
+$('#panel').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.pc) { $('#side').scrollTop = 0; if (innerWidth <= 860) scrollTo({ top: 0 }); return go(d.pc); }
+  if (d.thread) return follow(d.thread); if ('back' in d) return follow(null);
+  if (d.item) S.ans.items = S.ans.items.includes(d.item) ? S.ans.items.filter(x => x !== d.item) : [...S.ans.items, d.item];
+  else if (d.band) S.ans.band = d.band; else if (d.salary) S.ans.salary = +d.salary; else if (d.tenure) S.ans.tenure = d.tenure; else return;
+  render(true);
+});
+$('#panel').addEventListener('input', e => { const k = { salary: 'salary', visits: 'visits', spend: 'spend' }[e.target.id]; if (k) { S.ans[k] = +e.target.value; if (k === 'salary') $('#salout').textContent = gbp(S.ans.salary); if (k === 'visits') $('#vout').textContent = S.ans.visits; if (k === 'spend') $('#sout').textContent = gbp(S.ans.spend, 2); } });
+$('#panel').addEventListener('change', e => { if (e.target.type === 'range') render(true); });
+$('#forget').onclick = () => { S.ans = JSON.parse(fresh); render(true); $('#pcmsg').textContent = 'Your answers are gone.'; };
+
+/* ---------- postcode ---------- */
+const EXAMPLES = [['HX7 7BY', 'Hebden Bridge'], ['CF10 3ND', 'Cardiff'], ['G2 1DU', 'Glasgow'], ['TR19 7AA', 'Land’s End']];
+const AREAS = [['south-east-london', 51.42, -.06, 51.50, .08]]; // saved street maps: name, south, west, north, east
+const streetsLive = async h => { // any other postcode: use a saved example, or ask OpenStreetMap for its streets
+  const key = h.postcode.replace(' ', '');
+  const load = async k => { if (!window.PVS?.[k]) await new Promise(ok => { const s = document.createElement('script'); s.src = `streets/${k}.js`; s.onload = s.onerror = ok; document.head.append(s); }); return window.PVS?.[k]; };
+  if (EXAMPLES.some(e => e[0].replace(' ', '') === key)) { const s = await load(key); if (s) return s; }
+  const area = AREAS.find(a => h.lat > a[1] + .013 && h.lat < a[3] - .013 && h.lon > a[2] + .021 && h.lon < a[4] - .021), all = area && await load(area[0]);
+  if (all) { const near = (w, km) => w.filter(l => l.some(([x, y]) => dist(y, x) < km)); return { major: near(all.major, 1.4), minor: near(all.minor, 1.4), rail: near(all.rail, 3), green: near(all.green, 2.5) }; }
+  const q = `[out:json][timeout:20];(way(around:1200,${h.lat},${h.lon})[highway~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street)$"];way(around:2500,${h.lat},${h.lon})[railway=rail][!service];way(around:2000,${h.lat},${h.lon})[leisure=park];);out geom;`;
+  let r; // a busy free service: try three times, waiting longer each time, unless the person has moved on
+  for (let n = 1; ; n++) {
+    try { r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: new URLSearchParams({ data: q }), signal: AbortSignal.timeout(25000) }); if (r.ok) break; throw Error(r.status); }
+    catch (e) { if (n === 3 || S.home !== h) throw e; await new Promise(ok => setTimeout(ok, 4000 * n)); }
+  }
+  const out = { major: [], minor: [], rail: [], green: [] };
+  for (const e of (await r.json()).elements) if (e.geometry) (e.tags.railway ? out.rail : e.tags.leisure ? out.green : /motorway|trunk|primary|secondary/.test(e.tags.highway) ? out.major : out.minor).push(e.geometry.map(g => [g.lon, g.lat]));
+  return out;
+};
+const go = async pc => {
+  const msg = $('#pcmsg'); msg.textContent = 'Finding ' + pc.toUpperCase() + '…';
+  try {
+    const r = (await get('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc.replace(/\s/g, '')))).result;
+    place({ postcode: r.postcode, outcode: r.outcode, lat: r.latitude, lon: r.longitude, country: r.country, region: r.region, district: r.codes.admin_district, districtName: r.admin_district, ward: r.admin_ward, constituency: r.parliamentary_constituency_2024 || r.parliamentary_constituency, lsoa: r.codes.lsoa });
+    msg.textContent = '';
+  } catch (e) { msg.textContent = e.message === '404' ? 'We can’t find that postcode. Check it and try again.' : `The postcode service is not answering, so this is still ${S.home.postcode}. Try again in a minute.`; }
+};
+const place = h => {
+  S.home = h; S.live = {}; S.thread = null; setOrigin(h.lat, h.lon); $('#pc').value = h.postcode;
+  buildShapes({}); PLACES.forEach(n => delete n.p); // positions belong to the previous home
+  S.t = calm.matches ? 1 : 0; S.dmax = S.dTo = 20000; setWarp(1); render(); loadLive();
+  streetsLive(h).then(s => { if (S.home === h) { buildShapes(s); wake(); } }).catch(() => { if (S.home === h) $('#pcmsg').textContent = 'Street detail is not loading, so the centre of the map is blank.'; });
+};
+$('#pcform').onsubmit = e => { e.preventDefault(); const v = $('#pc').value.trim(); if (v) go(v); };
+new ResizeObserver(() => { if (S.thread) threadById(S.thread).after?.(); }).observe($('#side'));
+// The demonstration home needs no lookup, so the page opens even with no connection.
+place({ postcode: DEMO, outcode: 'HX7', lat: 53.742445, lon: -2.013185, country: 'England', region: 'Yorkshire and The Humber', district: 'E08000033', districtName: 'Calderdale', ward: 'Hebden Bridge & Todmorden East', constituency: 'Calder Valley', lsoa: 'E01010888' });
+if (location.hash) follow(location.hash.slice(1), false);
+document.fonts?.ready.then(wake);
+window.__pv = { S, go, follow, THREADS, namesOff: () => PLACES.filter(p => p.p && Math.abs(p.p[0] - dist(...p.ll)) > 1).map(p => p.n) };
+}

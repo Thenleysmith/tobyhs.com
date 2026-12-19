@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Perspective</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Type a UK postcode to see which power stations, laws, goods and council decisions reach it.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="side">
+    <header>
+      <div class="brand"><span class="mark" aria-hidden="true"></span>Perspective</div>
+      <form id="pcform">
+        <label for="pc">Postcode</label>
+        <input id="pc" name="pc" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9">
+        <button type="submit">Go</button>
+      </form>
+    </header>
+    <p id="pcmsg" role="status"></p>
+    <div id="panel" tabindex="-1"></div>
+    <footer>
+      <p>Only your postcode, map coordinates, area codes and constituency name are sent to public data services. Your salary, tenure and habits stay on this page and vanish when you close it. <button type="button" id="forget" class="link">Forget my answers</button></p>
+      <p>Map: OpenStreetMap contributors (ODbL), Natural Earth. Contains public sector information under the Open Government Licence, and data from TfL, NESO, Elexon, HMRC, ONS and UK Parliament. Research prototype, December 2026.</p>
+    </footer>
+  </section>
+  <section id="mapside" aria-label="Map centred on the home">
+    <canvas id="map" role="img" aria-label="A map of the world centred on the home, with distance compressed so the street and the planet both fit."></canvas>
+    <p id="caption" aria-live="polite"></p>
+    <div id="mapctl">
+      <div class="seg" id="warp" role="group" aria-label="Map type">
+        <button type="button" data-v="0"><span>Ordinary</span><span class="long"> map</span></button>
+        <button type="button" data-v="1" aria-pressed="true"><span>Your</span><span class="long"> perspective</span><span class="short">s</span></button>
+      </div>
+      <div class="seg" id="reachctl" role="group" aria-label="How far to look">
+        <button type="button" data-d="2">Street</button>
+        <button type="button" data-d="30">City</button>
+        <button type="button" data-d="1100">Country</button>
+        <button type="button" data-d="20000" aria-pressed="true">World</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
