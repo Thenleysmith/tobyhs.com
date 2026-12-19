@@ -101,6 +101,15 @@ const draw = () => {
     const on = !!S.thread, w = on ? Math.max(1.4, Math.min(11, n.w || 2)) : 1;
     cx.strokeStyle = on ? COL.signal : 'rgba(255,74,38,.55)'; cx.lineWidth = w; cx.globalAlpha = n.faint ? .35 : 1;
     if (n.status && n.status !== 'known' && n.status !== 'measured') cx.setLineDash([6, 5]);
+    if (n.stop) { placed.push([n, x, y, 4]); cx.globalAlpha = 1; continue; } // a station or airport that a journey passes through
+    if (n.path) { // a journey drawn leg by leg
+      const dots = []; for (const leg of n.path) { cx.lineWidth = leg.fly ? 2 : 4; cx.setLineDash(leg.fly ? [7, 6] : []); cx.beginPath(); leg.p.forEach((q, i) => { const a = XY(...q); i ? cx.lineTo(...a) : cx.moveTo(...a); dots.push(a); }); cx.stroke(); } cx.setLineDash([]);
+      if (!calm.matches && S.t > .9) { // one traveller per journey
+        const len = dots.map((a, i) => i ? Math.hypot(a[0] - dots[i - 1][0], a[1] - dots[i - 1][1]) : 0), all = len.reduce((a, b) => a + b, 0); let at = dash * 1.6 % (all + 60), i = 1; while (i < len.length && at > len[i]) at -= len[i++];
+        if (i < len.length) { const f = len[i] ? at / len[i] : 0, [a, b] = [dots[i - 1], dots[i]]; cx.fillStyle = '#fff'; cx.strokeStyle = COL.ink; cx.lineWidth = 2; cx.beginPath(); cx.arc(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, 4.5, 0, 7); cx.fill(); cx.stroke(); }
+      }
+      placed.push([n, x, y, 6]); continue;
+    }
     cx.beginPath(); cx.moveTo(CX, CY); cx.lineTo(x, y); cx.stroke(); cx.setLineDash([]);
     if (on && !calm.matches && S.t > .9) { // moving beads show which way things flow
       const L = Math.hypot(x - CX, y - CY), dir = n.out ? 1 : -1;
@@ -112,6 +121,7 @@ const draw = () => {
   }
   for (const [n, x, y, r] of placed) { cx.fillStyle = COL.signal; cx.strokeStyle = '#fff'; cx.lineWidth = 1.6; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); cx.stroke(); }
   // labels: first come first served, never on top of one another
+  for (const e of document.querySelectorAll('#credit, #mapctl .seg')) { const q = e.getBoundingClientRect(); taken.push([q.left - box.left - 2, q.top - box.top - 2, q.width + 4, q.height + 4]); }
   let left = W < 500 ? 3 : 99;
   for (const [n, x, y, r] of placed) {
     if (!n.label || !left) continue;
@@ -127,7 +137,9 @@ const draw = () => {
     cx.font = font(700, 14); cx.fillText(a, spot[0] + 6, spot[1] + 16); cx.font = font(500, 13); cx.fillStyle = '#4c5484'; cx.fillText(b, spot[0] + 6, spot[1] + 31);
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
   }
+  for (const [, x, y, r] of placed) taken.push([x - r, y - r, 2 * r, 2 * r]);
   for (const [p, x, y] of named) { // quiet names, only where there is room
+    if (nodes.some(n => n.label === p.n)) continue;
     cx.font = font(500, 13); const w = cx.measureText(p.n).width + 8, l = x - w / 2, t = y - 8; if (l < 6 || t < 6 || l + w > W - 6 || t + 16 > H - 6 || taken.some(q => l < q[0] + q[2] && l + w > q[0] && t < q[1] + q[3] && t + 16 > q[1])) continue;
     taken.push([l, t, w, 16]); cx.lineWidth = 3.5; cx.strokeStyle = COL.land; cx.strokeText(p.n, x, y); cx.fillStyle = COL.ink; cx.fillText(p.n, x, y);
   }
@@ -389,8 +401,11 @@ const THREADS = [
     const s = S.live.stops; if (!s) return '<p class="lead">The departures feed is not answering right now.</p>';
     const top = PV.reach.filter(r => r.m <= 60).sort((a, b) => a.m - b.m), far = [...top].sort((a, b) => dist(...b.ll) - dist(...a.ll))[0];
     return `${s.first ? `<p class="lead">Your nearest bus stop is about <b>${way(s.first.km)}</b> from the middle of your postcode.</p><ul class="facts">${s.next.map(n => `<li><b>${esc(n.line)}</b> to ${esc(n.to)}, ${n.min < 1 ? 'due now' : `in ${n.min} min`}</li>`).join('') || '<li>No buses due at the moment.</li>'}</ul><p class="note">${esc(s.first.commonName)}${s.first.stopLetter ? `, stop ${esc(s.first.stopLetter)}` : ''}, live from TfL. ${tag('measured')}</p>` : '<p class="lead">No stops within 700 m.</p>'}
-    ${isDemo() ? `<h2>On a Monday at 8.30</h2><p>Of ${PV.reach.length} places we tried, <b>${top.length}</b> are within an hour by public transport. The furthest is ${esc(far.n)}, ${way(dist(...far.ll))} away.</p>${bars([...top.slice(0, 8)].map(r => ({ l: r.n, v: r.m })), x => x + ' min')}<p class="note">Planned for 21 December 2026, so a Christmas-week timetable. ${tag('modelled')}</p>` : '<p>Journey times to other places are not ready for this postcode.</p>'}
+    ${isDemo() ? `<h2>On a Monday at 8.30</h2><p>Of ${PV.reach.length} places we tried, <b>${top.length}</b> are within an hour by public transport. The furthest is ${esc(far.n)}, ${way(dist(...far.ll))} away.</p>${bars([...top.slice(0, 8)].map(r => ({ l: r.n, v: r.m })), x => x + ' min')}<p class="note">Planned for 21 December 2026, so a Christmas-week timetable. ${tag('modelled')}</p>` : ''}
     ${sources('Journey times come from TfL’s planner for a hand-picked list of destinations, so this is a sample and not a full map of everywhere you could reach.', [['TfL Unified API', 'https://api.tfl.gov.uk/']])}`; } },
+
+{ id: 'trip3', dir: 'out', q: 'How far could I get in 3 hours?', reach: 1100, can: () => canTrip(), tease: () => tripTease(180)(), nodes: () => reachIn(180).nodes, html: () => tripPage(180, 720) },
+{ id: 'trip12', dir: 'out', q: 'How far could I get in 12 hours?', reach: 20000, can: () => canTrip(), tease: () => tripTease(720)(), nodes: () => reachIn(720).nodes, html: () => tripPage(720, 180) },
 
 { id: 'neighbours', dir: 'in', q: 'How has my neighbourhood changed around me?', reach: 2,
   tease: () => S.live.nb ? `The ${num(S.live.nb.pop[1])} people nearest to you, ten years apart` : 'Your few streets, ten years apart',
@@ -452,6 +467,93 @@ const lines = (svg, set, base) => {
     v.map((a, j) => `<polyline fill="none" stroke="${set[j].hot ? COL.signal : COL.sea}" stroke-width="3.5" stroke-linejoin="round" points="${a.map((y, i) => `${X(i)},${Y(y)}`)}"/><text x="${w - 84}" y="${Y(a.at(-1)) - 2}" font-weight="700">${set[j].n}</text><text x="${w - 84}" y="${Y(a.at(-1)) + 14}">+${Math.round(a.at(-1) - 100)}%</text>`).join('');
 };
 
+/* ---------- journeys: worked out here from published fast train times, direct flights and distance. Nothing is sent anywhere. ---------- */
+const span = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`, five = m => Math.max(5, Math.round(m / 5) * 5);
+const apart = (a, b) => { const p = Math.sin((b[0] - a[0]) * RAD / 2) ** 2 + Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin((b[1] - a[1]) * RAD / 2) ** 2; return 2 * EARTH * Math.asin(Math.sqrt(p)); };
+const local = (km, slow) => five(12 + 1.3 * Math.min(km, 40) + Math.max(0, km - 40) * (slow ? 1.5 : 1)); // car or local transport, from straight-line distance
+const ISLAND = { HS: 'SYY', ZE: 'LSI', KW: 'KOI' }, FERRY = /^(HS[6-9]|KA2[78]|PA20|PA4[1-9]|PA6\d|PA7\d|PH4[234]|TR2[1-5])$/, WIGHT = /^PO(3\d|4[01])$/;
+const isle = h => /^(HS[1-5]|ZE[1-3]|KW1[5-7])$/.test(h.outcode) ? ISLAND[h.outcode.slice(0, 2)] : null;
+// Straight lines cross water that roads do not, so some pairs are ruled out.
+const reachable = (h, id) => {
+  const own = isle(h); if (own) return id === own;
+  const ni = ['Belfast', 'BFS', 'BHD', 'DUB'].includes(id); if ((h.country === 'Northern Ireland') !== ni || ['SYY', 'LSI', 'KOI'].includes(id)) return false;
+  if (WIGHT.test(h.outcode)) return id === 'Southampton' || id === 'SOU';
+  if (h.region === 'South West' && ['Cardiff', 'Swansea', 'CWL'].includes(id)) return false;
+  if (h.country === 'Wales' && ['Exeter', 'Plymouth', 'EXT', 'NQY'].includes(id)) return false;
+  return !(h.region === 'East of England' && id === 'Canterbury');
+};
+const ABROAD = ['Dublin', 'Lille', 'Brussels', 'Rotterdam', 'Amsterdam', 'Paris', 'Lyon', 'Marseille'];
+const trips = h => { // the quickest way from home to every place in the saved list
+  const T = PV.trips, at = [h.lat, h.lon], slow = h.country === 'Scotland', best = {}, done = new Set();
+  const closest = o => Object.entries(o).filter(([id]) => !ABROAD.includes(id) && reachable(h, id)).sort((a, b) => apart(at, a[1]) - apart(at, b[1])).slice(0, slow ? 2 : 1).map(([id]) => id);
+  const gates = Object.fromEntries(Object.entries(T.airports).map(([c, v]) => [c, [v[1], v[2]]])), near = [...closest(T.stations), ...closest(gates)]; // stations within 45 km and airports within 100 km, or the nearest there is
+  const go = (id, ll) => { const km = apart(at, ll); return (km <= (gates[id] ? 100 : 45) || near.includes(id)) && reachable(h, id) ? local(km, slow) + (WIGHT.test(h.outcode) ? 45 : 0) : null; };
+  for (const [id, ll] of Object.entries(T.stations)) { const m = ABROAD.includes(id) ? null : go(id, ll); if (m !== null) best[id] = { m, legs: [{ k: 'go', m, to: id, ll }] }; }
+  for (;;) {
+    const id = Object.keys(best).filter(k => !done.has(k)).sort((a, b) => best[a].m - best[b].m)[0]; if (!id) break; done.add(id);
+    for (const [a, b, min, term, euro] of T.rail) {
+      const to = a === id ? b : b === id && !euro ? a : null; if (!to || done.has(to)) continue;
+      const legs = best[id].legs.map(l => ({ ...l })), first = legs.length === 1, from = id === 'London' && term || id, wait = euro ? 60 : first ? 10 : 20;
+      if (first) { legs[0].to = from; if (!euro) legs[0].m += wait; else legs.push({ k: 'wait', m: 60, t: 'Passport control and boarding' }); }
+      else legs.push({ k: 'wait', m: wait + (id === 'London' ? 25 : 0), t: id === 'London' ? `Cross to ${from}${euro ? ', passport control and boarding' : ''}` : `Change at ${id}` });
+      legs.push({ k: 'rail', m: five(min), to, ll: T.stations[to] });
+      const m = legs.reduce((t, l) => t + l.m, 0); if (!best[to] || m < best[to].m) best[to] = { m, legs };
+    }
+  }
+  const all = Object.entries(best).map(([n, v]) => ({ n, ll: T.stations[n], ...v, train: 1 })).filter(v => v.legs.some(l => l.k === 'rail')), gate = { m: Infinity }, own = isle(h), hop = {};
+  if (own) { // from Shetland, Orkney or Lewis, fly to a Scottish city first and change planes there
+    const [name, la, lo, cities] = T.airports[own], m = go(own, [la, lo]);
+    for (const [c, code] of [['Edinburgh', 'EDI'], ['Glasgow', 'GLA'], ['Inverness', 'INV'], ['Aberdeen', 'ABZ']]) if (cities.includes(c)) { const ll = gates[code], fly = five(35 + apart([la, lo], ll) / 14); hop[code] = { m: m + 120 + fly, legs: [{ k: 'go', m, to: name, ll: [la, lo] }, { k: 'wait', m: 120, t: 'Check-in, security and boarding' }, { k: 'fly', m: fly, to: T.airports[code][0], ll }] }; }
+  }
+  for (const [code, [name, la, lo, cities]] of Object.entries(T.airports)) {
+    const ll = [la, lo], ways = [go(code, ll)].filter(m => m !== null).map(m => ({ m, legs: [{ k: 'go', m, to: name, ll }] }));
+    for (const [st, b] of Object.entries(best)) if (apart(T.stations[st], ll) < 60 && b.legs.length > 1 && !ABROAD.includes(st)) { const m = local(apart(T.stations[st], ll)); ways.push({ m: b.m + m, legs: [...b.legs, { k: 'go', m, to: name, ll }] }); }
+    if (code === 'DUB' && best.Belfast) ways.push({ m: best.Belfast.m + 125, legs: [{ ...best.Belfast.legs[0], m: best.Belfast.m + 15 }, { k: 'coach', m: 110, to: name, ll }] });
+    if (hop[code]) ways.push(hop[code]);
+    const w = ways.sort((a, b) => a.m - b.m)[0]; if (!w) continue; if (w.m < gate.m) Object.assign(gate, { m: w.m, name });
+    for (const c of cities) {
+      const to = T.cities[c], km = apart(ll, to), fly = five(35 + km / 14 + (to[1] < -30 ? 45 : 0)); // calibrated on published times; headwinds slow the trip west
+      const legs = [...w.legs, { k: 'wait', m: 120, t: w.legs.some(l => l.k === 'fly') ? 'Change planes' : 'Check-in, security and boarding' }, { k: 'fly', m: fly, to: c, ll: to }, { k: 'go', m: 45, to: 'the city', out: 1 }];
+      all.push({ n: c, ll: to, m: w.m + 165 + fly, legs });
+    }
+  }
+  const one = {}; for (const t of all) if (!one[t.n] || t.m < one[t.n].m) one[t.n] = t;
+  return { gate, list: Object.values(one).map(t => ({ ...t, km: apart(at, t.ll) })).sort((a, b) => b.km - a.km), rail: all.filter(t => t.train).map(t => ({ ...t, km: apart(at, t.ll) })).sort((a, b) => b.km - a.km) };
+};
+const bearing = (h, ll) => { const dl = (ll[1] - h.lon) * RAD, a = h.lat * RAD, b = ll[0] * RAD; return Math.atan2(Math.sin(dl) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dl)) / RAD; };
+const within = (h, max) => { // the furthest place in each direction, so the examples spread around the map
+  const t = trips(h), got = [], far = max > 200, ny = far && t.list.some(x => x.n === 'New York' && x.m <= max);
+  for (const x of t.list) if (x.m <= max && x.km > (far ? 700 : 40) && !(ny && x.n === 'Toronto') && got.length < 6 && got.every(g => Math.abs((bearing(h, x.ll) - bearing(h, g.ll) + 540) % 360 - 180) > (far ? 36 : 24))) got.push(x);
+  const rail = t.rail.find(x => x.m <= max); return { got, gate: t.gate, quick: [...t.list].filter(x => x.km > 40).sort((a, b) => a.m - b.m)[0], rail, extra: rail && !got.some(g => g.n === rail.n) ? rail : null };
+};
+const memo = new WeakMap(), reachIn = max => { let m = memo.get(S.home); if (!m) memo.set(S.home, m = {}); return m[max] ||= (w => {
+  const picks = w.got.length || w.extra ? [...w.got, ...(w.extra ? [w.extra] : [])] : w.quick ? [w.quick] : [], stops = new Map();
+  const arc = (a, b) => { // points along the shortest route between two places
+    const v = ([la, lo]) => [Math.cos(la * RAD) * Math.cos(lo * RAD), Math.cos(la * RAD) * Math.sin(lo * RAD), Math.sin(la * RAD)], p = v(a), q = v(b), g = apart(a, b) / EARTH || 1e-9;
+    return Array.from({ length: 121 }, (_, i) => { const f = (i / 120) ** 3, // most points near the start, where the map is stretched most
+      x = p.map((c, j) => (Math.sin((1 - f) * g) * c + Math.sin(f * g) * q[j]) / Math.sin(g)); return [Math.atan2(x[2], Math.hypot(x[0], x[1])) / RAD, Math.atan2(x[1], x[0]) / RAD]; });
+  };
+  const nodes = picks.map(t => { let at = [S.home.lat, S.home.lon]; const path = []; for (const l of t.legs) if (l.ll) { path.push({ fly: l.k === 'fly', p: arc(at, l.ll).map(q => polar(...q)) }); at = l.ll; if (l.ll !== t.ll && l.ll !== t.legs.at(-1).ll) stops.set(l.ll === PV.trips.stations.London ? 'London stations' : l.to, l.ll); } return { ll: t.ll, label: t.n, sub: span(t.m), w: t.train ? 3 : 2, out: 1, status: 'known', path }; });
+  return { ...w, picks, nodes: [...nodes, ...[...stops].filter(([, ll]) => !picks.some(t => apart(t.ll, ll) < 15)).map(([n, ll]) => ({ ll, label: n, sub: 'on the way', stop: 1 }))] };
+})(within(S.home, max)); };
+const LEG = { go: 'Local travel', coach: 'Coach', rail: 'Train', fly: 'Flight', wait: 'Waiting and changing' };
+const tripCard = t => `<li><h3>${esc(t.n)}</h3><span class="total">${span(t.m)}</span><small>${num(Math.round(t.km / 5) * 5)} km away</small><div class="strip" aria-hidden="true">${t.legs.map(l => `<i class="leg-${l.k}" data-g="${l.m}"></i>`).join('')}</div><ol>${t.legs.map(l => `<li>${l.k === 'wait' ? esc(l.t) : l.out ? 'Out of the airport and into the city' : l.k === 'go' ? 'Get to ' + esc(l.to) : `${LEG[l.k]} to ${esc(l.to)}`} <b>${span(l.m)}</b></li>`).join('')}</ol></li>`;
+const tripPage = (max, other) => {
+  const r = reachIn(max), top = r.picks[0], h = max / 60, o = reachIn(other).picks[0], flew = r.got.some(t => !t.train), km = t => num(Math.round(t.km / 5) * 5);
+  if (!top) return `<p class="lead">None of the places we checked are within ${h} hours of you.</p>`;
+  const none = !r.got.length && !r.extra;
+  const wait = top.legs.filter(l => l.k === 'wait').reduce((a, l) => a + l.m, 0);
+  return `<p class="lead">${none ? `Nowhere on our list is within ${h} hours of you by train or plane. The quickest to reach is <b>${esc(top.n)}</b>, in about ${span(top.m)}.` : `You could be in <b>${esc(top.n)}</b>, ${km(top)} km away.`}</p>
+    ${none ? '' : max < 240 ? flew ? '' : `<p>Every example here is by train. Reaching ${esc(r.gate.name)}, waiting for a flight and getting out at the other end takes about ${span(r.gate.m + 165)} before you count any time in the air.</p>` : o && top.km > o.km ? `<p>That is four times as long as three hours, but <b>${num(Math.round(top.km / o.km))} times</b> as far. ${wait >= 60 ? `About ${span(wait).replace(/ h\b/, wait < 120 ? ' hour' : ' hours')} of it is spent waiting.` : ''}</p>` : ''}
+    <div class="key">${['go', 'wait', 'rail', 'fly'].filter(k => r.picks.some(t => t.legs.some(l => l.k === k))).map(k => `<span><i class="leg-${k}"></i>${LEG[k]}</span>`).join('')}</div>
+    <ul class="trips">${(none ? [top] : r.got).map(tripCard).join('')}</ul>
+    ${r.extra ? `<h2>The furthest by train alone</h2><ul class="trips">${tripCard(r.extra)}</ul>` : ''}
+    <p class="note">Examples, not travel advice. These assume you catch a fast train and a flight leaves when you need it. ${tag('estimate')}</p>
+    ${sources(`We picked the furthest place in each direction from a list of ${Object.keys({ ...PV.trips.stations, ...PV.trips.cities }).length} towns and cities. Train times are the fastest shown on each route in December 2026, so most trains are slower. Flights are ones that run all year without a stop, according to each airport’s Wikipedia article. We work out time in the air from distance, which lands within about 20 minutes of the published times we compared. Local travel is a guess from straight-line distance and does not know your roads, buses or ferries. We allow 2 hours at the airport, though Heathrow suggests 3 for long flights, and 1 hour for Eurostar, where the advice ranges from 60 to 90 minutes. On the map, solid lines are by land and dashed lines are flights. All are drawn straight.`, [['Trainline: fastest times by route', 'https://www.thetrainline.com/train-times'], ['Seat 61: Eurostar guide', 'https://www.seat61.com/eurostar.htm'], ['Heathrow: when to arrive', 'https://www.heathrow.com/heathrow-blog/top-tips-for-timing-your-airport-journey'], ['Wikipedia: Heathrow Airport, one of 26 airport articles used', 'https://en.wikipedia.org/wiki/Heathrow_Airport']])}`;
+};
+const canTrip = () => !FERRY.test(S.home.outcode) || 'Island ferries are not worked out yet.';
+const tripTease = max => () => { const r = reachIn(max); if (!r.got.length && !r.extra) return r.quick ? `Not quite anywhere. ${r.quick.n} takes ${span(r.quick.m)}` : 'See what is in range'; const t = r.picks.slice(0, 3).map(t => t.n); return t.length ? t.join(', ').replace(/, ([^,]*)$/, ' or $1') : 'See what is in range'; };
+
 /* ---------- what each topic leads to: a real link in the world, said in a sentence ---------- */
 const NEXT = {
   power: () => { const g = gridNow(); return ['gas', g ? `Gas made ${Math.round(g.pct('gas'))}% of Britain’s electricity just now, and its price is set abroad.` : 'Gas makes part of Britain’s electricity, and its price is set abroad.']; },
@@ -464,7 +566,9 @@ const NEXT = {
   law: () => ['matter', 'Your MP gets a vote on these bills. This is how close the last election was here.'],
   matter: () => ['state', 'The MPs chosen that day also vote on the Budget.'],
   state: () => ['council', 'Some of that money comes back to your council as a grant.'],
-  hour: () => ['council', 'Part of every London council tax bill helps pay for transport.'],
+  hour: () => ['trip3', 'An hour keeps you close to home. Three hours reaches other cities.'],
+  trip3: () => ['trip12', 'Nine more hours and an airport open up much more of the map.'],
+  trip12: () => ['origins', 'Plenty of what you eat and wear has come further than this.'],
 };
 const onward = id => { const n = NEXT[id]?.(); if (!n) return ''; let t = threadById(n[0]), s = n[1]; for (let i = 0; t.can && t.can() !== true && i < 4; i++) { const m = NEXT[t.id]?.(); t = threadById(m[0]); s = m[1]; } return t.id === id ? '' : `<div class="next"><h2>Where this leads</h2><p>${s}</p><button type="button" data-thread="${t.id}"><b>${t.q}</b><i aria-hidden="true">→</i></button></div>`; };
 
@@ -498,7 +602,7 @@ const render = keep => {
   if (!S.home) return;
   const t = S.thread && threadById(S.thread), ok = t && (t.can ? t.can() : true);
   p.innerHTML = t ? `<button type="button" class="back" data-back>← All connections</button><h1>${t.q}</h1>${ok === true ? t.html() + onward(t.id) : `<p class="lead">${esc(ok)}</p>`}` : home();
-  p.querySelectorAll('[data-w]').forEach(u => u.style.setProperty('--w', u.dataset.w + '%'));
+  p.querySelectorAll('[data-w]').forEach(u => u.style.setProperty('--w', u.dataset.w + '%')); p.querySelectorAll('[data-g]').forEach(u => u.style.flexGrow = u.dataset.g);
   if (open && p.querySelector('details')) p.querySelector('details').open = true;
   if (keep) { $('#side').scrollTop = sc; if (act && document.getElementById(act)) document.getElementById(act).focus({ preventScroll: true }); }
   if (t && ok === true) t.after?.();
