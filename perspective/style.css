@@ -2,7 +2,7 @@
 :root{--sea:#1d33b5;--deep:#14258c;--land:#eef0e6;--ink:#0c1444;--soft:#4c5484;--line:#d5d9e8;--paper:#fff;--signal:#ff4a26;--home:#ffd60a}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--signal);outline-offset:2px}
 main{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,460px);height:100%}
@@ -23,7 +23,7 @@ form{display:flex;align-items:center;gap:6px}
 form label{font-size:14px;color:var(--soft)}
 form input{width:108px;height:44px;border:1.5px solid var(--line);border-radius:8px;padding:0 10px;text-transform:uppercase;font-weight:500}
 form button,.go{height:44px;border:0;border-radius:8px;background:var(--ink);color:#fff;padding:0 16px;font-weight:700;cursor:pointer}
-#pcmsg{margin:8px 0 0;font-size:14px;color:var(--soft);min-height:0}#pcmsg:empty{display:none}
+#pcmsg{margin:8px 0 0;font-size:14px;color:var(--soft)}#pcmsg,#unofficial{flex:none}#pcmsg:empty{display:none}
 #panel{flex:1;outline:none;padding-top:22px}
 h1{font-size:clamp(27px,2.5vw,34px);line-height:1.12;letter-spacing:-.02em;font-weight:800;margin:0 0 14px;text-wrap:balance}
 h2{font-size:19px;line-height:1.25;margin:26px 0 8px;letter-spacing:-.01em}
@@ -90,3 +90,5 @@ footer p{margin-bottom:8px}
   .seg{padding:2px}.seg button{padding:0 6px;font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#unofficial{margin:8px 0 0;font-size:13px;color:var(--soft)}
+footer details{margin:6px 0 10px}footer summary{font-size:13px}footer details ul{font-size:13px}

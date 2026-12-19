@@ -2,13 +2,13 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.postcodes.io https://data.elexon.co.uk https://api.carbonintensity.org.uk https://archive-api.open-meteo.com https://api.open-meteo.com https://members-api.parliament.uk https://services1.arcgis.com https://www.nomisweb.co.uk https://api.tfl.gov.uk https://www.planit.org.uk https://tiles.openfreemap.org; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Perspective</title>
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
 <meta name="robots" content="noindex">
 <meta name="description" content="Type a UK postcode to see which power stations, laws, goods and council decisions reach it.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,10 +23,22 @@
       </form>
     </header>
     <p id="pcmsg" role="status"></p>
+    <p id="unofficial">Unofficial prototype. Expect averages and estimates, not advice.</p>
     <div id="panel" tabindex="-1"></div>
     <footer>
-      <p>Only your postcode, map coordinates, area codes and constituency name are sent to public data services. Your salary, tenure and habits stay on this page and vanish when you close it. <button type="button" id="forget" class="link">Forget my answers</button></p>
-      <p>Map: OpenStreetMap contributors (ODbL), Natural Earth. Contains public sector information under the Open Government Licence, and data from TfL, NESO, Elexon, HMRC, ONS and UK Parliament. Research prototype, December 2026.</p>
+      <p><b>Privacy.</b> This page has no accounts, cookies or tracking, and stores nothing on your device. When you enter a postcode, your browser sends it to postcodes.io. It then asks other public services about that area, using a district code, small-area code, constituency name, map square or a position rounded to about 100 m or more. Those services are Elexon, NESO, Open-Meteo, UK Parliament, the Office for National Statistics (Nomis and ArcGIS), OpenFreeMap, Transport for London and, if you open the planning question, PlanIt. Each one also sees your IP address, as any website does. The same happens for the example shown when the page opens. Your salary, housing and spending answers never leave this page, and go when you reload it. <button type="button" id="forget" class="link">Forget my answers</button></p>
+      <details><summary>Credits and licences</summary><ul>
+        <li>Streets: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>, data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>. World outline: Natural Earth.</li>
+        <li>Postcodes: postcodes.io. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026. Contains National Statistics and NRS data © Crown copyright and database right 2026. Northern Ireland postcodes are used non-commercially under the ONS postcode licence.</li>
+        <li>Source: Office for National Statistics licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>. Also contains public sector information under that licence from HMRC, HM Treasury, MHCLG, DESNZ, and the Welsh and Scottish Governments.</li>
+        <li>Contains BMRS data © Elexon Limited copyright and database right 2026 (<a href="https://www.elexon.co.uk/bsc/data/balancing-mechanism-reporting-agent/copyright-licence-bmrs-data/" target="_blank" rel="noopener">licence</a>). Regional carbon figures: <a href="https://carbonintensity.org.uk/" target="_blank" rel="noopener">NESO Carbon Intensity API</a>.</li>
+        <li>Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK Map data © and database rights 2019.</li>
+        <li>Contains Parliamentary information licensed under the <a href="https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/" target="_blank" rel="noopener">Open Parliament Licence v3.0</a>.</li>
+        <li>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), added up over a year by us.</li>
+        <li>Planning records: <a href="https://www.planit.org.uk/" target="_blank" rel="noopener">UK PlanIt</a>, built by Andrew Speakman, from council registers.</li>
+        <li>Wholesale gas price: World Bank Commodity Price Data (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), converted to pounds by us.</li>
+      </ul></details>
+      <p id="about"><a href="../">Who made this and how to get in touch</a>. An unofficial research prototype, made in December 2026. It is not connected to or endorsed by any organisation named here.</p>
     </footer>
   </section>
   <section id="mapside" aria-label="Map centred on the home">
