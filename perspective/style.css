@@ -79,13 +79,15 @@ footer p{margin-bottom:8px}
 .next button{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;font-size:17px;font-weight:700}.next i{font-style:normal;color:var(--signal);font-size:20px}
 .missing{margin-top:18px}
 .story{margin:22px 0;padding:0 0 0 16px;border-left:5px solid var(--signal)}.story h2{margin:0 0 6px;font-size:21px}
+#credit{position:absolute;right:0;top:0;margin:0;padding:3px 8px;font-size:12px;line-height:1.4;background:rgba(255,255,255,.88);color:var(--ink);border-radius:0 0 0 6px}#credit a{color:inherit}
 @media(min-width:861px){.short{display:none}}.seg span{white-space:pre}
 @media(max-width:860px){
   html,body{height:auto}
   main{display:flex;flex-direction:column;height:auto}
   #mapside{order:-1;position:sticky;top:0;height:42vh;height:42svh;z-index:1}
   #side{overflow:visible;padding:16px 16px 28px;position:relative;background:#fff;min-height:60vh}
-  #caption{left:10px;top:10px;font-size:17px;max-width:none;padding:7px 11px}
+  #credit{font-size:11px;padding:1px 6px}
+  #caption{left:10px;top:26px;font-size:17px;max-width:none;padding:7px 11px}
   #mapctl{left:8px;right:8px;bottom:8px;gap:4px;flex-wrap:nowrap}.long{display:none}
   .seg{padding:2px}.seg button{padding:0 6px;font-size:13px}
 }
