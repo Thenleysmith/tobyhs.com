@@ -25,6 +25,7 @@ nav a:hover { background: var(--hot); color: var(--plate); }
 .feature p { margin: 18px 0 28px; font-size: 20px; line-height: 1.45; }
 .go { display: inline-flex; align-items: center; min-height: 46px; padding: 0 26px; border-radius: 23px; background: #ffd60a; color: #0c1444; }
 .feature:hover .go { background: #fff; }
+.feature.pine { background: #08433d; grid-template-columns: 1fr 1.1fr; } .pine div { max-width: none; padding-left: var(--edge); padding-right: max(24px, 4vw); } .pine p { max-width: 27em; } .pine .go { background: #ffc933; color: #0b2b28; }
 .feature:focus-visible { outline-offset: -6px; outline-color: #ffd60a; }
 
 .cv { padding: clamp(56px, 9vw, 112px) var(--edge) 72px; }
@@ -45,7 +46,7 @@ footer a { display: inline-block; padding: 10px 0; } .credit { color: var(--soft
   h1 { margin-top: -18px; font-size: clamp(54px, 18vw, 84px); }
   .role { margin: 20px 0; }
   .caption { position: static; text-align: left; padding: 0; margin-top: 24px; max-width: none; background: none; }
-  .feature { grid-template-columns: 1fr; }
+  .feature, .feature.pine { grid-template-columns: 1fr; } .pine img { order: -1; } .pine div { justify-self: start; padding: 48px 24px; }
   .feature img { height: 78vw; }
   li { grid-template-columns: 1fr; gap: 4px; } li div { grid-template-columns: 1fr; }
 }

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://api.postcodes.io/postcodes/ https://tiles.openfreemap.org/ https://api.open-meteo.com/v1/forecast https://api.carbonintensity.org.uk/regional/postcode/ https://services-eu1.arcgis.com/XxS6FebPX29TRGDJ/ https://services-eu1.arcgis.com/jj6fR2HO7enbrICO/ https://services-eu1.arcgis.com/IdpjXOaMRc4aSPjH/ https://services1.arcgis.com/ESMARspQHYMw9BZ9/ https://www.nomisweb.co.uk/api/v01/dataset/ https://environment.data.gov.uk/flood-monitoring/id/ https://datamap.gov.wales/geoserver/ows; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Resilience</title>
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+<meta name="description" content="Walk through a few days without power, water or transport where you live, and leave with a plan and a checklist.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../shared/core.css?v=26ee5c7a">
+<link rel="stylesheet" href="style.css?v=8e559cf5">
+</head>
+<body>
+<main>
+  <section id="side">
+    <header>
+      <div class="brand"><span class="mark" aria-hidden="true"></span>Resilience</div>
+      <form id="pcform">
+        <label for="pc">Postcode</label>
+        <input id="pc" name="pc" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9">
+        <button type="submit">Go</button>
+      </form>
+    </header>
+    <p id="pcmsg" role="status"></p>
+    <p id="unofficial">Unofficial, and not a live alert service. In danger now? Ring 999.</p>
+    <div id="panel" tabindex="-1"></div>
+    <footer>
+      <p><b>Privacy.</b> Your answers stay in this browser and are never sent anywhere. They go when you close the page, unless you choose to keep them on this device. When you enter a postcode, your browser sends it to postcodes.io, then asks other public services about that area using an area code or a position rounded to about 100 m. Those services are OpenFreeMap, Open-Meteo, NESO, the Office for National Statistics (Nomis and ArcGIS), the Environment Agency, Natural Resources Wales, SEPA, and map layers held by Stream and the University of Glasgow. Each one, and the network it runs on, also sees your IP address. GitHub hosts this page and logs visits. <button type="button" class="link" id="forget">Forget my answers</button></p>
+      <details><summary>Credits and licences</summary><ul>
+        <li>Guidance: written by us from Be Ready (Cabinet Office), the UK Chief Medical Officers, the Food Standards Agency, Ready Scotland, the Welsh Government, nidirect and Ofcom. Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>.</li>
+        <li>Shops, pharmacies, halls and emergency services: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, available under the Open Database Licence, saved in December 2026. Streets: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a>. Coastline: Natural Earth.</li>
+        <li>Postcodes: postcodes.io. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026. Contains National Statistics and NRS data © Crown copyright and database right 2026.</li>
+        <li>Heating and cars: Census 2021 (ONS), Census 2021 (NISRA) and Scotland’s Census 2022 (National Records of Scotland), the last through a map layer published by the University of Glasgow.</li>
+        <li>Water company areas: <a href="https://www.streamwaterdata.co.uk/" target="_blank" rel="noopener">Stream</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Electricity regions: <a href="https://carbonintensity.org.uk/" target="_blank" rel="noopener">NESO Carbon Intensity API</a> (CC BY 4.0). Radio transmitters: Ofcom. Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).</li>
+        <li>Floods: this uses Environment Agency flood and river level data from the real-time data API (Beta). Contains Natural Resources Wales information © Natural Resources Wales and Database Right. Contains SEPA data © Scottish Environment Protection Agency and database right 2026. All rights reserved.</li>
+      </ul></details>
+      <p id="about"><a href="../">Who made this</a>. An unofficial project made in December 2026. It is not connected to or endorsed by the government or any organisation named here. Always follow the emergency services over this page. See also <a href="../perspective/">Perspective</a>, made with the same map.</p>
+    </footer>
+  </section>
+  <section id="mapside" aria-label="Map centred on the home">
+    <canvas id="map" role="img" aria-label="A map centred on the home."></canvas>
+    <p id="caption" aria-live="polite"></p>
+    <p id="credit"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
+    <div id="mapctl">
+      <div class="seg" id="reachctl" role="group" aria-label="How far to look, on foot">
+        <button type="button" data-d="1.4">15 min<span class="long"> on foot</span></button>
+        <button type="button" data-d="4.6">1 hour</button>
+        <button type="button" data-d="18">Half a day</button>
+        <button type="button" data-d="70">Region</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="geo.js?v=6934e2ed"></script>
+<script src="../shared/core.js?v=ba846333"></script>
+<script src="content.js?v=ad6f2931"></script>
+<script src="app.js?v=95b13b57"></script>
+</body>
+</html>
