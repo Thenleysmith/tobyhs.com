@@ -215,10 +215,10 @@ const loadLive = async () => {
       return d.reduce((a, t) => a + Math.max(0, 15.5 - real(t ?? 15.5)), 0); }),
     tryGet('nb', () => census(h)),
     tryGet('wx', async () => (await get(`https://api.open-meteo.com/v1/forecast?latitude=${h.lat.toFixed(2)}&longitude=${h.lon.toFixed(2)}&current=temperature_2m,wind_speed_10m`)).current),
-    tryGet('mp', async () => {
-      const q = await get('https://members-api.parliament.uk/api/Location/Constituency/Search?take=20&searchText=' + encodeURIComponent(h.constituency));
+    tryGet('mp', async () => { // “app” gives us our own cached copies: shared ones sometimes lack the header browsers need
+      const q = await get('https://members-api.parliament.uk/api/Location/Constituency/Search?app=perspective&take=20&searchText=' + encodeURIComponent(h.constituency));
       const c = q.items.map(i => i.value).find(v => v.name.toLowerCase() === h.constituency.toLowerCase()) || q.items[0].value;
-      const el = (await get(`https://members-api.parliament.uk/api/Location/Constituency/${Number(c.id)}/ElectionResults`)).value.filter(e => !e.isNotional).sort((a, b) => b.electionDate.localeCompare(a.electionDate))[0];
+      const el = (await get(`https://members-api.parliament.uk/api/Location/Constituency/${Number(c.id)}/ElectionResults?app=perspective`)).value.filter(e => !e.isNotional).sort((a, b) => b.electionDate.localeCompare(a.electionDate))[0];
       const m = c.currentRepresentation?.member?.value;
       return { name: m?.nameDisplayAs, party: m?.latestParty?.name, majority: real(el.majority), electorate: real(el.electorate), turnout: real(el.turnout), date: el.electionDate.slice(0, 10), title: el.electionTitle };
     }),
