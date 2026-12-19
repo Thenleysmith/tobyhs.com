@@ -180,23 +180,37 @@ const census = async h => {
   const pc = (o, k) => 100 * o[k] / o[0];
   return { pop: [p1[0], p2[0]], rent: [pc(t1, 8), pc(t2, 1004)], own: [pc(t1, 1), pc(t2, 1001)], nocar: [pc(c1, 1), pc(c2, 1)], deg: [pc(d1, 6), pc(d2, 6)] };
 };
-// The register's own "medium" label includes garages and back doors, which can point at one household. So a scheme must say something
-// that shows it is substantial, and nothing that shows it is one person's home. Screening opinions are not permissions, so they go too.
-const UNITS = /\b[1-9]\d{1,3}\b[^.;]{0,45}\b(dwellings|homes|apartments|flats|houses|residential units|bedspaces|bedrooms)\b/i, PUBLIC = /student accommodation|\bhotel\b|\bschool\b|\bnursery\b|\bhospital\b|\bsurgery\b|\bflood\b|footbridge|railway station|supermarket|office (block|building)|mixed[- ]use|warehouse|solar farm|wind turbine|stadium|theatre|city chambers/i;
-const ADDRESS = /\b\d+[a-z]?( ?(-|to|and|&) ?\d+[a-z]?)?,? +([a-z’'-]+ ){1,3}(road|street|lane|close|avenue|drive|way|place|gardens|terrace|crescent|court|hill|row|grove|square|mews|park)\b|\b(school|station|hospital|nursery|hotel|theatre|bridge) (road|street|lane|close|avenue|drive|way|place|gardens|terrace|crescent|court|hill|row|grove|square|mews)\b/gi, PERSON = /\b(mr|mrs|ms|miss|dr|applicant|annexe?|granny|carer|disabled person)\b/i;
-const OPINION = /screening opinion|scoping opinion/i, SMALL = /\bdwelling\s?house\b|lawful development|retrospective|garage|outbuilding|rear elevation|extension to (the )?(existing )?(dwelling|house|property)|single (domestic )?dwelling|change of use (of|from) .{0,40}(property|dwelling|house)/i;
-const bigScheme = x => { const d = String(x.description).replace(ADDRESS, ' '); return /Full|Outline/.test(x.app_type) && !/\/HSE|\/HH/i.test(x.uid) && (UNITS.test(d) || PUBLIC.test(d)) && ![OPINION, SMALL, PERSON].some(r => r.test(x.description)); };
+// Council descriptions can name a neighbour or their house, so none of their words are ever shown. A record read live is described only by a
+// phrase built here, and only if it mentions ten or more homes or a large kind of building. When in doubt it is left out.
+const TENS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
+const UNITS = new RegExp(String.raw`\b(\d{1,3}(?:,\d{3})+|\d{1,4}|${Object.keys(TENS).join('|')})(?: ?no\b\.?| ?x\b)?(?=[ -])(?:(?:studio|one|two|three|four)(?:[ -]bed(?:room)?)?, |[^.;,\d]|[1-5][ -]bed){0,45}?\b(?:dwellings|homes|apartments|flats|houses|(?:affordable|residential|housing|retirement) units)\b`, 'gi');
+const SURE = [['student accommodation', /student accommodation/i], ['a care home', /\b(care home|extra[- ]care)\b/i], ['a data centre', /\bdata cent(re|er)\b/i], ['battery storage', /\bbattery (energy )?storage\b/i], ['a solar farm', /\bsolar farm\b/i], ['a wind farm', /\bwind farm\b/i], ['flood defences', /\bflood (alleviation|defences?|protection) (scheme|works)\b/i], ['a distribution centre', /\bdistribution (centre|unit|warehouse)\b/i], ['a mix of uses', /\bmixed[- ]use\b/i]];
+const ONE = [['a hotel', 'hotel'], ['a school', 'school'], ['a nursery', 'nursery'], ['a hospital', 'hospital'], ['a supermarket', 'supermarket'], ['a warehouse', 'warehouse'], ['offices', 'office (?:block|building)'], ['a university', 'university'], ['a college', 'college'], ['a stadium', 'stadium'], ['a theatre', 'theatre'], ['a railway station', 'railway station'], ['a quarry', 'quarry']].map(([t, w]) => [t, new RegExp(String.raw`\b(?:an?|new)(?: [\w-]+){0,3} ${w}\b`, 'i')]);
+const STREET = 'road|street|lane|close|avenue|drive|way|place|gardens?|terrace|crescent|court|hill|row|grove|square|mews|park|walk|rise|view|green|yard|villas?|cottages?|farm|lodge|house';
+const ADDRESS = new RegExp(String.raw`\b\d+[a-z]?(?: ?(?:-|to|and|&) ?\d+[a-z]?)?,? +(?:[a-z’'-]+ ){1,3}(?:${STREET})\b|\b(?:school|station|hospital|nursery|hotel|theatre|university|college|quarry|warehouse) (?:${STREET})\b|\b[a-z]{1,2}\d[a-z\d]? ?\d[a-z]{2}\b|\b\w+(?:/\w+)+\b`, 'gi');
+const HOUSEHOLD = /\b(mr|mrs|ms|miss|dr|rev|reverend|cllr|councillor|lady|sir|applicant|owner|family|annexe?|granny|carer|caretaker|disabled person|dwelling|dwelling\s?house|bungalow|cottage|house|flat|loft|dormer|conservatory|garage|outbuilding|caravan|mobile home|fence|hmo|lawful development)\b/i;
+const gist = x => {
+  if (!/Full|Outline/.test(x.app_type) || /\/HSE|\/HH/i.test(x.uid)) return null;
+  const d = String(x.description).slice(0, 2000).replace(/\s+/g, ' ').replace(ADDRESS, ' '); if (/(screening|scoping) opinion/i.test(d) || /^ ?(the )?(replace|install|repair|remov|retention|display)/i.test(d)) return null;
+  const homes = [...d.matchAll(UNITS)].map(m => [TENS[m[1].toLowerCase()] || Number(m[1].replace(/,/g, '')), m.index]).filter(([n, at]) => n >= 10 && !HOUSEHOLD.test(d.slice(0, at))).sort((a, b) => b[0] - a[0])[0];
+  if (homes) return `Plans that mention ${num(homes[0])} homes`;
+  const kind = !HOUSEHOLD.test(d) && [...SURE, ...ONE].find(([, re]) => re.test(d)); return kind ? 'Plans that mention ' + kind[0] : null;
+};
+const PLANIT = /^https:\/\/www\.planit\.org\.uk\/planapplic\/[^\s"'<>]+$/;
+const place4 = x => [x.location?.coordinates?.[1], x.location?.coordinates?.[0]].map(Number);
 const big = a => [...a].sort((x, y) => (y.size === 'Large') - (x.size === 'Large')); // larger first, newest first within each
 const isNews = i => i.news && Date.now() - new Date(i.voted) < 60 * 864e5; // a decision stops being news after two months
 const unread = i => i.read && Date.now() - new Date(i.read) > 60 * 864e5 ? 'when the register was last read, in ' + new Date(i.read).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : 'yet';
 // Planning records are fetched only when someone opens that question: the register behind them is small and free. Answers last until the page is reloaded.
 const asked = new Map(), recent = d => Date.now() - new Date(d) < 548 * 864e5;
 const planning = async h => {
-  const mine = h.postcode, set = v => { if (S.home === h) { S.live.near = v; render(true); } }, saved = PV.nearby?.[mine];
+  const mine = h.postcode, set = v => { if (S.home === h) { S.live.near = v && { ...v, items: v.items.filter(i => dist(...i.ll) <= 1.55) }; render(true); } }, saved = PV.nearby?.[mine];
   if (saved) return set({ ...saved, items: saved.items.filter(i => recent(i.record ? i.voted : i.date)), saved: 1 });
   if (!asked.has(mine)) asked.set(mine, (async () => {
     const r = await get('https://www.planit.org.uk/api/applics/json?' + new URLSearchParams({ lat: h.lat.toFixed(3), lng: h.lon.toFixed(3), krad: 1.5, start_date: new Date(Date.now() - 548 * 864e5).toISOString().slice(0, 10), app_size: 'Medium,Large', pg_sz: 100, sort: '-start_date', select: 'uid,area_name,start_date,description,app_state,app_size,app_type,location,link,last_scraped' }), 30000);
-    return { at: new Date().toISOString(), stale: PV.nearby?.stale?.[h.districtName], items: r.records.filter(x => x.location && !PV.decisions?.some(i => i.app === x.link) && (PV.plain?.[x.link] || bigScheme(x))).map(x => ({ h: PV.plain?.[x.link]?.[0], date: x.start_date, size: x.app_size, state: x.app_state, open: x.app_state === 'Undecided', read: x.last_scraped, ll: [Number(x.location.coordinates[1]), Number(x.location.coordinates[0])], link: x.link, t: PV.plain?.[x.link]?.[1] || String(x.description).replace(/\s+/g, ' ').replace(/^(.{200}[^ ]*) .*$/, '$1…') })).concat(PV.decisions || []).filter(i => dist(...i.ll) <= 1.55).sort((a, b) => (b.news || 0) - (a.news || 0)) };
+    const own = (o, k) => o && Object.hasOwn(o, k) ? o[k] : undefined;
+    const items = r.records.filter(x => x && PLANIT.test(x.link) && place4(x).every(Number.isFinite) && Number.isFinite(Date.parse(x.start_date)) && !PV.decisions?.some(i => i.app === x.link)).map(x => { const ours = own(PV.plain, x.link); return { h: ours?.[0] || gist(x), t: ours?.[1], date: x.start_date, size: x.app_size, state: String(x.app_state).slice(0, 40), open: x.app_state === 'Undecided', read: x.last_scraped, ll: place4(x), link: x.link }; });
+    return { at: new Date().toISOString(), stale: own(PV.nearby?.stale, h.districtName), items: items.filter(i => i.h).concat(PV.decisions || []).sort((a, b) => (b.news || 0) - (a.news || 0)) };
   })());
   try { set(await asked.get(mine)); } catch { asked.delete(mine); set(null); }
 };
@@ -215,10 +229,11 @@ const loadLive = async () => {
       return d.reduce((a, t) => a + Math.max(0, 15.5 - real(t ?? 15.5)), 0); }),
     tryGet('nb', () => census(h)),
     tryGet('wx', async () => (await get(`https://api.open-meteo.com/v1/forecast?latitude=${h.lat.toFixed(2)}&longitude=${h.lon.toFixed(2)}&current=temperature_2m,wind_speed_10m`)).current),
-    tryGet('mp', async () => { // “app” gives us our own cached copies: shared ones sometimes lack the header browsers need
-      const q = await get('https://members-api.parliament.uk/api/Location/Constituency/Search?app=perspective&take=20&searchText=' + encodeURIComponent(h.constituency));
+    tryGet('mp', async () => { // “app” gives us our own cached copies. Some still lack the header browsers need, so a failure is asked once more for a fresh one
+      const ask = u => get(u).catch(() => get(u.replace('app=perspective', 'app=perspective' + Date.now())));
+      const q = await ask('https://members-api.parliament.uk/api/Location/Constituency/Search?app=perspective&take=20&searchText=' + encodeURIComponent(h.constituency));
       const c = q.items.map(i => i.value).find(v => v.name.toLowerCase() === h.constituency.toLowerCase()) || q.items[0].value;
-      const el = (await get(`https://members-api.parliament.uk/api/Location/Constituency/${Number(c.id)}/ElectionResults?app=perspective`)).value.filter(e => !e.isNotional).sort((a, b) => b.electionDate.localeCompare(a.electionDate))[0];
+      const el = (await ask(`https://members-api.parliament.uk/api/Location/Constituency/${Number(c.id)}/ElectionResults?app=perspective`)).value.filter(e => !e.isNotional).sort((a, b) => b.electionDate.localeCompare(a.electionDate))[0];
       const m = c.currentRepresentation?.member?.value;
       return { name: m?.nameDisplayAs, party: m?.latestParty?.name, majority: real(el.majority), electorate: real(el.electorate), turnout: real(el.turnout), date: el.electionDate.slice(0, 10), title: el.electionTitle };
     }),
@@ -236,7 +251,7 @@ const loadLive = async () => {
 
 /* ---------- helpers for panels ---------- */
 const tag = k => ({ measured: '<span class="tag">Measured</span>', modelled: '<span class="tag e">Modelled</span>', estimate: '<span class="tag e">Estimate</span>', national: '<span class="tag n">National figure, not yours</span>' }[k]);
-const bars = (rows, f) => { const m = Math.max(...rows.map(r => r.v), 1e-9); return '<div class="bars">' + rows.map(r => `<div class="bar${r.hot ? ' hot' : ''}"><span>${esc(r.l)}</span><span>${f(r.v)}</span><u data-w="${(100 * r.v / m).toFixed(1)}"></u></div>`).join('') + '</div>'; };
+const bars = (rows, f) => { const m = Math.max(...rows.map(r => r.v), 1e-9); return '<div class="bars">' + rows.map(r => `<div class="bar${r.hot ? ' hot' : ''}"><span>${esc(r.l)}</span><span>${esc(f(r.v))}</span><u data-w="${(100 * r.v / m).toFixed(1)}"></u></div>`).join('') + '</div>'; };
 const sources = (how, list) => `<details><summary>How we know, and what we don't</summary><p class="note">${how}</p><p class="note"><b>Measured</b> was counted or recorded. <b>Modelled</b> was worked out by an official body. <b>Estimate</b> is our own sum.</p><ul>${list.map(([t, u]) => `<li><a href="${link(u)}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join('')}</ul></details>`;
 const council = () => Object.hasOwn(PV.councils, S.home?.district) ? PV.councils[S.home.district] : undefined;
 const PLAIN = { 'Housing (excl. housing benefit payments)': 'Housing', 'Housing (non-council-housing account)': 'Housing', 'Debt financing': 'Repaying loans', 'Debt & other financing': 'Repaying loans', 'Central administration': 'Running the council', 'Central services': 'Running the council', 'Debt & capital': 'Repaying loans and building things', 'GLA (police, fire, TfL, Mayor)': 'the Mayor of London, for police, fire and transport', 'Planning & economy': 'Planning and local business', 'Highways & transport': 'Roads and transport' };
@@ -358,13 +373,13 @@ const THREADS = [
 
 { id: 'nearby', dir: 'in', q: 'What might be built near me?', reach: 2,
   tease: () => { const n = S.live.near; return n ? n.stale && !n.items.length ? `Nothing new from the council since ${new Date(n.stale).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}` : n.items.length ? `${n.items.length} larger scheme${n.items.length > 1 ? 's' : ''} in the last 18 months` : 'Nothing large in the last 18 months' : n === null ? 'The planning feed is not answering' : 'Open this to ask the planning register'; },
-  nodes: () => (S.live.near?.items || []).slice(0, 6).map((n, i) => ({ ll: n.ll, label: n.h || 'Larger scheme', sub: way(dist(...n.ll)), w: i ? 2 : 4, status: 'known' })),
+  nodes: () => (S.live.near?.items || []).slice(0, 6).map((n, i) => ({ ll: n.ll, label: n.h, sub: way(dist(...n.ll)), w: i ? 2 : 4, status: 'known' })),
   html: () => { const n = S.live.near; if (!n) return `<p class="lead">${n === null ? 'The planning feed is not answering right now. It asks for about one request a minute, so try again shortly.' : 'Asking the planning register…'}</p>`;
     const open = big(n.items.filter(i => i.open)), news = n.items.filter(isNews), top = open[0] || n.items[0], day = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-    const item = i => `<li><b>${esc(i.h || 'Larger scheme')}</b><br>${esc(i.t)}<br><small>${way(dist(...i.ll))} away. Received ${day(i.date)}. ${i.open ? 'No decision shown ' + unread(i) : esc(i.state)}. <a href="${link(i.link)}" target="_blank" rel="noopener">${i.record ? 'Read the record' : 'See the application'}</a></small></li>`;
+    const item = i => `<li><b>${esc(i.h)}</b><br>${i.t ? esc(i.t) + '<br>' : ''}<small>${way(dist(...i.ll))} away. Received ${day(i.date)}. ${i.open ? 'No decision shown ' + unread(i) : esc(i.state)}. <a href="${link(i.link)}" target="_blank" rel="noopener">${i.record ? 'Read the record' : 'See the application'}</a></small></li>`;
     return `${n.stale ? `<p class="lead">We have had nothing new from ${esc(S.home.districtName)} since <b>${day(n.stale)}</b>, so recent applications will be missing.</p>` : ''}${top ? `<p class="lead">${news[0] ? `<b>${esc(news[0].h)}</b>, ${way(dist(...news[0].ll))} from you. ${open.length ? `Another ${open.length} larger scheme${open.length > 1 ? 's' : ''} near you had no decision when the register was last read.` : ''}` : open.length ? `<b>${open.length} larger scheme${open.length > 1 ? 's' : ''}</b> within 1.5 km had no decision when the register was last read${n.saved ? ', in ' + new Date(n.at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : ''}.` : 'Every larger scheme near you from the last 18 months has been decided.'}</p><ul class="facts">${[...news, ...open, ...n.items.filter(i => !i.open && !i.news)].slice(0, 6).map(item).join('')}</ul>
       ${open.length ? '<div class="act"><b>What you can do</b>Anyone can comment on an application, for or against, but usually only for a few weeks. Follow the link to the council’s own page to see if comments are still open.</div>' : ''}` : n.stale ? '' : '<p class="lead">No larger schemes were proposed within 1.5 km in the last 18 months.</p>'}
-    ${sources(`These are larger schemes only, within 1.5 km, from the last 18 months${n.at ? ', as of ' + day(n.at) : ''}. We try to leave out house extensions and other small applications, because they can identify a neighbour. Being proposed does not mean it will be built. ${n.saved ? 'The summaries are ours, shortened from the council’s description.' : 'Items headed “Larger scheme” use the council’s own words, shortened. Other summaries are ours.'} PlanIt can lag behind councils by days or weeks, so check the council’s own page.`, [['PlanIt, which gathers council planning registers', 'https://www.planit.org.uk/'], ...n.items.filter(i => i.src).flatMap(i => i.src)])}`; } },
+    ${sources(`These are larger schemes only, within 1.5 km, from the last 18 months${n.at ? ', as of ' + day(n.at) : ''}. We try to leave out house extensions and other small applications, so some larger ones may be missing too. Being proposed does not mean it will be built. ${n.saved ? 'The summaries are ours, shortened from the council’s description.' : 'We do not repeat the council’s own words, because they can name a neighbour. “Plans that mention” is a guess from keywords, so follow the link for what is really proposed.'} PlanIt can lag behind councils by days or weeks, so check the council’s own page.`, [['PlanIt, which gathers council planning registers', 'https://www.planit.org.uk/'], ...n.items.filter(i => i.src).flatMap(i => i.src)])}`; } },
 
 { id: 'hour', dir: 'out', q: 'How far can I get in an hour?', reach: 60,
   tease: () => { const n = S.live.stops?.next?.[0]; return n ? `The ${n.line} to ${n.to} is ${n.min < 1 ? 'due now' : n.min + ' min away'}` : 'Departures and journey times'; },
@@ -516,15 +531,16 @@ const readTile = buf => {
   const int = c => { let v = 0, m = 1, x; do { x = b[c.i++]; v += (x & 127) * m; m *= 128; } while (x > 127); return v; };
   const walk = (a, z, on) => { const c = { i: a }; z = Math.min(z, b.length); while (c.i < z) { const t = int(c), f = Math.floor(t / 8), w = t & 7; if (w === 0) on(f, int(c)); else if (w === 2) { const n = int(c), s = c.i; c.i += n; on(f, s, s + n); } else if (w === 5) c.i += 4; else if (w === 1) c.i += 8; else throw Error('Unreadable map tile'); } };
   const zig = v => v % 2 ? -(v + 1) / 2 : v / 2;
+  if (b.length > 4e6) throw Error('Map tile too big'); let points = 0;
   walk(0, b.length, (f, a, z) => {
-    if (f !== 3) return; let name = '', size = 4096; const keys = [], vals = [], raw = [];
-    walk(a, z, (f, a, z) => { if (f === 1) name = text(a, z); else if (f === 2) raw.push([a, z]); else if (f === 3) keys.push(text(a, z)); else if (f === 4) { let v = 1; walk(a, z, (f, a, z) => { if (f === 1) v = text(a, z); }); vals.push(v); } else if (f === 5) size = a; });
+    if (f !== 3 || z === undefined) return; let name = '', size = 4096; const keys = [], vals = [], raw = [];
+    walk(a, z, (f, a, z) => { if (z === undefined) { if (f === 5) size = a || 4096; } else if (f === 1) name = text(a, z); else if (f === 2) raw.push([a, z]); else if (f === 3) keys.push(text(a, z)); else if (f === 4) { let v = 1; walk(a, z, (f, a, z) => { if (f === 1 && z) v = text(a, z); }); vals.push(v); } });
     out[name] = raw.map(([a, z]) => {
       const p = new Map(), lines = [];
       walk(a, z, (f, a, z) => {
         const c = { i: a }; z = Math.min(z ?? 0, b.length);
         if (f === 2) while (c.i < z) { const k = int(c); p.set(keys[k], vals[int(c)]); }
-        if (f === 4) { let x = 0, y = 0; while (c.i < z) { const t = int(c), op = t & 7; if (op === 7) continue; for (let n = t >> 3; n > 0 && c.i < z; n--) { x += zig(int(c)); y += zig(int(c)); if (op === 1) lines.push([]); lines.at(-1)?.push([x / size, y / size]); } } }
+        if (f === 4) { let x = 0, y = 0; while (c.i < z) { const t = int(c), op = t & 7; if (op === 7) continue; for (let n = t >> 3; n > 0 && c.i < z; n--) { x += zig(int(c)); y += zig(int(c)); if (++points > 4e5) throw Error('Map tile too big'); if (op === 1) lines.push([]); lines.at(-1)?.push([x / size, y / size]); } } }
       });
       return { p, lines };
     });
@@ -550,14 +566,16 @@ const streetsLive = async h => { // the nine tiles around the home, each about 1
   })));
   if (!ok) throw Error('No map tiles'); return { streets: out, edge };
 };
+let asking = 0;
 const go = async pc => {
-  const msg = $('#pcmsg'); msg.textContent = 'Finding ' + pc.toUpperCase() + '…';
+  const turn = ++asking, msg = $('#pcmsg'); msg.textContent = 'Finding ' + pc.toUpperCase() + '…';
   try {
     const r = (await get('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc.replace(/\s/g, '')))).result;
+    if (turn !== asking) return; // a later postcode has been typed since
     if (![r.latitude, r.longitude].every(Number.isFinite)) throw Error('404');
     place({ postcode: safe(r.postcode, /^[A-Z\d]{2,4} \d[A-Z]{2}$/), outcode: safe(r.outcode, /^[A-Z\d]{2,4}$/), lat: r.latitude, lon: r.longitude, country: r.country, region: r.region, district: r.codes.admin_district, districtName: r.admin_district, ward: r.admin_ward, constituency: r.parliamentary_constituency_2024 || r.parliamentary_constituency, lsoa: r.codes.lsoa });
     msg.textContent = '';
-  } catch (e) { msg.textContent = e.message === '404' ? 'We can’t find that postcode. Check it and try again.' : `The postcode service is not answering, so this is still ${S.home.postcode}. Try again in a minute.`; }
+  } catch (e) { if (turn === asking) msg.textContent = e.message === '404' ? 'We can’t find that postcode. Check it and try again.' : `The postcode service is not answering, so this is still ${S.home.postcode}. Try again in a minute.`; }
 };
 const place = h => {
   S.home = h; S.live = {}; S.thread = null; setOrigin(h.lat, h.lon); $('#pc').value = h.postcode;
@@ -573,5 +591,5 @@ $('#pcmsg').textContent = 'This is an example, Hebden Bridge. Type your own post
 if (past('2027-04-01')) $('#unofficial').textContent = 'Unofficial prototype. Saved facts here date from December 2026, so some will be out of date.';
 if (location.hash) follow(location.hash.slice(1), false);
 document.fonts?.ready.then(wake);
-window.__pv = { S, go, follow, THREADS, namesOff: () => PLACES.filter(p => p.p && Math.abs(p.p[0] - dist(...p.ll)) > 1).map(p => p.n) };
+if (/^(localhost|127\.0\.0\.1|)$/.test(location.hostname)) window.__pv = { S, go, follow, THREADS, namesOff: () => PLACES.filter(p => p.p && Math.abs(p.p[0] - dist(...p.ll)) > 1).map(p => p.n) };
 }

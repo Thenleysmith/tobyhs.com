@@ -37,7 +37,7 @@ h3 { font-size: 23px; line-height: 1.2; }
 li:first-child .when { color: var(--hot); }
 .tools { border-top: 1px solid var(--line); padding-top: 20px; color: var(--soft); }
 footer { padding: 0 var(--edge) 44px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-footer a { display: inline-block; padding: 10px 0; } footer p:first-child { padding: 10px 0; }
+footer a { display: inline-block; padding: 10px 0; } .credit { color: var(--soft); font-size: 15px; } footer p.credit { padding: 2px 0; } footer p:first-child { padding: 10px 0; }
 
 @media (max-width: 760px) {
   .hero { min-height: 0; padding: 0 24px 40px; display: block; }
