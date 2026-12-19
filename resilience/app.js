@@ -119,7 +119,8 @@ App.caption = () => { const s = SIT(S.thread); return s ? `${s.short}: ${WHEN[S.
 App.under = () => { // the light at home grows with every item you have
   if (!S.live || !S.home) return; const [g, of] = ready(about()), r = Math.min(W, H) * (.1 + .34 * g / of), f = cx.createRadialGradient(CX, CY, 0, CX, CY, r); f.addColorStop(0, hue('home', .95)); f.addColorStop(.35, hue('home', .5)); f.addColorStop(1, hue('home', 0)); cx.fillStyle = f; cx.beginPath(); cx.arc(CX, CY, r, 0, 7); cx.fill();
 };
-App.placed = h => { S.step = 0; S.example = h === START; render(); load(h); save(); };
+App.placed = h => { const id = location.hash.slice(1); S.thread = SIT(id) || PAGES.includes(id) ? id : null; S.step = 0; // a new postcode keeps you on the page you were reading
+  S.example = h === START; render(); load(h); save(); };
 const reachFor = () => { // far enough to show the places this page is about
   const far = App.nodes().filter(n => !n.dot).map(n => dist(...n.ll)).sort((a, b) => a - b), d = far.at(-1) > 25 ? far.filter(x => x < 25).at(-1) || 4.6 : far.at(-1) || 4.6; return [1.4, 4.6, 18, 70].find(x => x >= d * 1.05) || 70; };
 
