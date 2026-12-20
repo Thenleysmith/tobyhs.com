@@ -172,8 +172,10 @@ const situation = (s, a, L) => {
     <ol class="acts">${st.act.map(x => `<li><h3>${esc(x.t)}</h3><p>${esc(x.w)}</p>${x.k && mine.has(x.k) && i < 5 ? (x.k === 'water' || x.k === 'food' ? '' : `<button type="button" class="use" data-have="${x.k}" aria-pressed="${has(x.k)}">${esc(names[x.k])}: ${has(x.k) ? 'you have this' : 'tap if you have this'}</button>`) : ''}${x.walk ? `<div class="walk">${walker(a, L)}</div>` : ''}</li>`).join('')}</ol>
     ${stock(a, s, i)}
     ${i < 5 ? `<button type="button" class="go2" data-step="${i + 1}"><span>${WHEN[i + 1]}</span><i aria-hidden="true">→</i></button>` : '<button type="button" class="go2" data-thread="kit"><span>See what to keep at home</span><i aria-hidden="true">→</i></button>'}
+    ${s.more ? extra(s.more) : ''}
     ${sources('This is a made-up example of how a few days could go. A real one will differ, so follow the emergency services and local radio first. “May be affected” means the official guidance says it can happen, not that it will. Walking times are our estimates from straight-line distance.', [...s.src, ...(s.also?.(a, L) || []), ...(L.n === 'S' ? ['scot'] : L.n === 'N' ? ['ni'] : [])].map(k => SRC[k]))}`;
 };
+const extra = m => `<details id="more"><summary>${esc(m.t)}</summary><p>${esc(m.lead)}</p><dl class="ways">${m.rows.map(([n, good, but]) => `<div><dt>${esc(n)}</dt><dd>${esc(good)}</dd><dd>${esc(but)}</dd></div>`).join('')}</dl><p>${esc(m.note)}</p></details>`;
 const kitPage = (a, L) => {
   const list = kit(L), [g, of] = ready(L), groups = [...new Set(list.map(k => k.g))];
   return `<div class="lamp"><b>${g}/${of}</b><p>${g === of ? 'That is everything. Check it again in six months.' : g ? 'Each thing you tick makes the light on the map stronger.' : 'Start with what you own. Look in the camping box and the kitchen drawer.'}</p></div>
@@ -224,11 +226,11 @@ const planPage = (a, L) => {
 const TITLES = { kit: 'What should I keep at home?', near: 'Who and what is near me?', plan: 'Our plan' };
 const NEXT = { power: 'water', water: 'phones', phones: 'transport', transport: 'shops', shops: 'flood', flood: 'all', all: 'near', near: 'kit', kit: 'power', plan: 'near' };
 const render = keep => {
-  if (!S.home) return; const p = $('#panel'), L = about(), a = S.ans, t = S.thread, sit = SIT(t), sc = $('#side').scrollTop, act = document.activeElement?.id, open = keep && p.querySelector('details')?.open, left = p.querySelector('.when')?.scrollLeft;
+  if (!S.home) return; const p = $('#panel'), L = about(), a = S.ans, t = S.thread, sit = SIT(t), sc = $('#side').scrollTop, act = document.activeElement?.id, open = keep ? [...p.querySelectorAll('details')].map(d => d.open) : [], left = p.querySelector('.when')?.scrollLeft;
   const nx = NEXT[t], body = sit ? situation(sit, a, L) : t === 'kit' ? kitPage(a, L) : t === 'near' ? nearPage(a, L) : t === 'plan' ? planPage(a, L) : home(a, L);
   p.innerHTML = t ? `<button type="button" class="back" data-back>← Everything</button><h1>${esc(sit ? sit.q : TITLES[t])}</h1>${body}<div class="next"><h2>Next</h2><button type="button" data-thread="${nx}"><span>${esc(SIT(nx)?.q || TITLES[nx])}</span><i aria-hidden="true">→</i></button></div>` : body;
   p.querySelectorAll('[data-w]').forEach(u => u.style.setProperty('--w', u.dataset.w + '%'));
-  if (open && p.querySelector('details')) p.querySelector('details').open = true;
+  p.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
   if (keep) { $('#side').scrollTop = sc; if (act && document.getElementById(act)) document.getElementById(act).focus({ preventScroll: true }); }
   const w = p.querySelector('.when'), c = w?.querySelector('[aria-current]'); if (c) w.scrollLeft = keep && left !== undefined ? left : Math.max(0, c.offsetLeft - w.offsetLeft - 60);
   S.nightTo = sit?.night && sit.steps(a, L)[S.step].dark ? 1 : sit?.night && S.step < 5 ? .2 : sit?.steps(a, L)[S.step].dark ? .75 : 0;

@@ -7,6 +7,9 @@ const SRC = {
   phones: ['Be Ready: phone and broadband outages', HAZ + 'phone-broadband-outages/'], flood: ['Be Ready: flooding', HAZ + 'flooding/'], travel: ['Be Ready: transport disruption', BR + 'be-ready-for-emergencies/transport-disruption-and-delays/'], cold: ['Be Ready: cold weather', HAZ + 'cold-weather-snow-ice/'],
   food: ['Food Standards Agency: food safety in a power cut', 'https://www.food.gov.uk/safety-hygiene/food-safety-in-a-power-cut-advice-for-consumers'], cmo: ['UK Chief Medical Officers: advice for a national power outage', CMO],
   ofwat: ['Ofwat: supply interruptions', 'https://www.ofwat.gov.uk/households/supply-and-standards/supply-interruptions/'], ofcom: ['Ofcom: staying connected in severe weather', 'https://www.ofcom.org.uk/phones-and-broadband/vulnerable-customers/stay-connected-in-severe-weather'],
+  masts: ['Ofcom: Connected Nations 2026, mast backup power in section 4', 'https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/multi-sector/infrastructure-research/connected-nations-2026/connected-nations-uk-report-2026.pdf'],
+  pmr: ['Ofcom: PMR446 walkie-talkies', 'https://www.ofcom.org.uk/siteassets/resources/documents/manage-your-licence/business-radio/business-radio-guidance/ir_2009_analogue_and_digita1.pdf'], cb: ['Ofcom: CB radio', 'https://www.ofcom.org.uk/spectrum/radio-equipment/citizens-band-radio'], srd: ['Ofcom: short-range devices, which covers text radios', 'https://www.ofcom.org.uk/spectrum/radio-equipment/short-range-devices'],
+  ham: ['Radio Society of Great Britain: Foundation licence', 'https://rsgb.org/main/clubs-training/for-students/foundation/'], o2: ['O2: how O2 Satellite works', 'https://www.o2.co.uk/help/products-and-services/offers-and-extras/o2-satellite'], sos: ['Apple: Emergency SOS via satellite', 'https://support.apple.com/en-gb/101573'], sat: ['Apple: where Messages via satellite works', 'https://support.apple.com/en-gb/120930'],
   arwen: ['UK government: Storm Arwen review', 'https://www.gov.uk/government/news/uk-government-orders-network-operators-to-improve-storm-responses--2'], eowyn: ['NIE Networks: Storm Éowyn update', 'https://www.nienetworks.co.uk/news/article/2025/storm-eowyn-update'],
   wells: ['Tunbridge Wells Borough Council: major incident status lifted, December 2025', 'https://tunbridgewells.gov.uk/news/2025/december/major-incident-status-lifted'],
   scot: ['Ready Scotland: emergency kit', 'https://ready.campaign.gov.scot/emergency-kit'], ni: ['nidirect: household emergency kit', 'https://www.nidirect.gov.uk/articles/household-emergency-kit'], wales: ['Welsh Government: how to prepare for emergencies', 'https://www.gov.wales/how-prepare-emergencies'],
@@ -112,15 +115,25 @@ const SITS = [
         { t: 'Run the cold tap nearest your stopcock', w: 'Usually the kitchen. Leave it until it clears, and ring the company if it doesn’t.' },
         { t: 'Restock the water', w: 'Put it somewhere cool and dark and write the date on it.', k: 'water' }] }] },
 
-  { id: 'phones', q: 'What if phones and the internet went down?', short: 'No signal', tease: 'Calls, maps, cards and getting help', cats: ['police', 'fire', 'ambulance', 'hospital'], src: ['phones', 'ofcom'],
+  { id: 'phones', q: 'What if phones and the internet went down?', short: 'No signal', tease: 'Calls, maps, cards and getting help', cats: ['police', 'fire', 'ambulance', 'hospital'], src: ['phones', 'ofcom', 'masts', 'pmr', 'cb', 'srd', 'ham', 'o2', 'sos', 'sat'],
     calm: () => 'Outages are usually short or affect one network. Two or three things decided in advance make them much easier to sit out.',
+    // what reaches other people when the networks can't: [what, what it is good for, its limits]
+    more: { t: 'Radios and satellite: what works without the phone network', lead: 'Most homes don’t need any of this. A meeting place, and a neighbour who will knock on the door of someone you worry about, need no battery at all. If you’d like a backup as well, these are the choices.', rows: [
+      ['Walkie-talkies', 'For family on nearby streets. Look for PMR446, which needs no licence.', 'Often a kilometre or less in a town, so test yours on the real route.'],
+      ['CB radio', 'For a few miles, and further from high ground. It needs no licence.', 'Both homes need a set and an aerial, and anyone can listen.'],
+      ['Text radios, such as Meshtastic', 'Short texts, passed from one small radio to the next. They need no licence on the UK setting.', 'They only reach as far as other people’s radios can pass them on.'],
+      ['Amateur radio', 'For much longer distances.', 'You need to pass a short exam and get a licence, and so does the person at the other end.'],
+      ['A satellite messenger or satellite phone', 'For relatives a long way off.', 'It costs the most, usually with a subscription, and they need a working device too.'],
+      ['Satellite on your own phone', 'An iPhone 14 or later can text the emergency services from outdoors when there is no signal.', 'Apple doesn’t offer satellite texts to friends in the UK. O2 Satellite does, but it is made for places with no O2 signal and can’t ring 999. We don’t know if it would work in a national power cut.']],
+      note: 'Whatever you choose, agree set times to switch on, such as 9am and 6pm, and try it together once. The ranges are our rough guide.' },
     steps: (a, L) => [
       { off: 'mobile web', maybe: 'pay go', say: 'Messages stop sending. It may be only your network.', act: [
+        { t: 'If a text will still go, send one to everyone', w: 'Say where you are and that you’re following the plan. In a wide power cut, do it early: only about 7% of the UK’s mobile masts have backup power for two hours or more.' },
         { t: 'Try another way', w: 'If your broadband still works, turn on Wi-Fi calling. Or try a landline, or ask someone on a different network.' },
         { t: 'In an emergency, still dial 999', w: 'It connects through any mobile network in range. If you can’t hear or speak on the phone, set up emergencySMS now, so that you can text 999.' },
         { t: 'If 999 won’t connect, go in person', w: L.say('police', 'fire', 'ambulance', 'hospital') || 'Any police, fire or ambulance station or hospital can raise the alarm.' }] },
       { off: 'mobile web', maybe: 'pay go shop', say: 'Plans made by message no longer reach anyone.', act: [
-        { t: 'Go to the meeting place', w: 'Pick one now: somewhere easy to find, open to everyone and close to home. Write it on your plan.', k: 'paper' },
+        { t: 'Go to the meeting place', w: 'Pick one now: somewhere easy to find, open to everyone and close to home. Agree a time too, such as “if we can’t reach each other by six, go there”. Write both on your plan.', k: 'paper' },
         { t: 'Use the map you saved', w: 'GPS works without signal, but only with a map already downloaded.' },
         { t: 'Pay with cash', w: 'Some tills and cash machines need a connection.', k: 'cash' }] },
       { off: 'mobile web', maybe: 'pay go shop', dark: 1, say: 'It is quieter than usual. The radio still works.', act: [
@@ -135,6 +148,7 @@ const SITS = [
         { t: 'Keep your phone charged but quiet', w: 'Searching for signal drains it. Use flight mode and check once an hour.', k: 'bank' }] },
       { say: 'The messages all arrive at once.', act: [
         { t: 'Text before you ring', w: 'Texts get through a busy network more easily.' },
+        { t: 'Ask a neighbour of anyone you worry about', w: 'If they live too far away for you to visit, agree that the neighbour will knock, and swap numbers.' },
         { t: 'Save one map and print one list', w: 'That is most of the preparation for next time.', k: 'paper' }] }] },
 
   { id: 'transport', q: 'What if trains, buses and roads stopped?', short: 'No transport', tease: 'Getting home, and living on foot', cats: ['supermarket', 'pharmacy', 'doctors', 'hospital'], src: ['travel', 'cold'],
