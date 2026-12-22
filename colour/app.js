@@ -136,7 +136,7 @@
   /* In-between shades are the point, so a point between shades says so rather than naming one code. */
   function dname(d) { var q = T.depths[d - 1]; return q ? q.names.loreal : String(d); }
   function phr(v, a, nA, nB) {
-    var f = v - a; if (Math.abs(f - 0.5) <= 0.17) return 'halfway between ' + nA + ' and ' + nB; return f < 0.5 ? 'nearer ' + nA + ', towards ' + nB : 'nearer ' + nB + ', back towards ' + nA;
+    var f = v - a; if (Math.abs(f - 0.5) <= 0.17) return 'halfway between ' + nA + ' and ' + nB; return f < 0.5 ? 'nearer ' + nA + ' than ' + nB : 'nearer ' + nB + ' than ' + nA;
   }
   function exactOf(x) {
     var e = x.exact && x.exact.text ? String(x.exact.text) : 'depth ' + x.depth.toFixed(2) + ', tone ' + x.tone.toFixed(2);
@@ -144,12 +144,12 @@
   }
   function strengthOf(x) { return 'strength ' + Math.round(x.intensity * 100) + ' of 100' + (x.strengthText ? ', ' + x.strengthText : ''); }
   function reading(x) {
-    var bt = x.between, ex = exactOf(x); if (!bt) return { head: x.code, words: x.name, plain: x.name, small: ex, between: false };
+    var bt = x.between, ex = exactOf(x); if (!bt) return { head: x.code, words: x.name, lines: x.name.replace(', ', '\n').replace(/\n./, function (c) { return c.toUpperCase(); }), plain: x.name, small: ex, between: false };
     var list = x.kind === 'base' ? T.baseTones : HT, tn = function (t) { var q = list.filter(function (z) { return z.t === t; })[0]; return q ? q.label.replace(/ \(.*\)/, '') : ''; };
     var head = bt.codes.length > 1 ? bt.codes[0] + ' to ' + bt.codes[bt.codes.length - 1] : x.code, d0 = Math.floor(x.depth), t0 = Math.floor(x.tone);
     var dp = bt.depths.length > 1 ? phr(x.depth, d0, dname(d0), dname(d0 + 1)) : (x.depthName || dname(bt.depths[0]));
     var tp = bt.tones.length > 1 ? phr(x.tone, t0, tn(t0), tn(t0 + 1)) : x.toneName;
-    return { head: head, words: cap1(dp) + ', ' + tp, plain: dp + ', ' + tp, small: ex + (bt.codes.length > 2 ? '. In between ' + bt.codes.join(', ') : ''), between: true };
+    return { head: head, words: cap1(dp) + ', ' + tp, lines: cap1(dp) + '\n' + cap1(tp), plain: dp + ', ' + tp, small: ex + (bt.codes.length > 2 ? '. In between ' + bt.codes.join(', ') : ''), between: true };
   }
   function spokenOf(x) { var q = reading(x); return q.words + ', ' + (q.between ? q.head : 'code ' + x.code); }
   $('#hAxis').textContent = 'Depth up and down, tone ' + HT[0].label + ' to ' + HT[HT.length - 1].label + ' across.';
@@ -237,15 +237,15 @@
     if (hair && !cmp) hair.set(hairOpts(x));
     var rb = reading(b), rh = reading(x);
     $('#hair').setAttribute('aria-label', 'A bob haircut. Base ' + rb.words + ' (' + rb.head + '), with ' + rh.words + ' (' + rh.head + ') highlights placed as ' + pl.term + ', about ' + Math.round(S.amount * 100) + ' percent of the hair.');
-    $('#bCode').textContent = rb.head; $('#bCode').classList.toggle('long', rb.between); $('#bName').textContent = rb.words; $('#bBetween').textContent = rb.small;
+    $('#bCode').textContent = rb.head; $('#bCode').classList.toggle('long', rb.between); $('#bName').textContent = rb.lines; $('#bBetween').textContent = rb.small;
     var dw = dname(Math.round(S.hl.d)); $('#depthWord').textContent = 'Hairdressers call depth ' + Math.round(S.hl.d) + ' “' + dw + '” even when the tone is orange.';
-    $('#hCode').textContent = rh.head; $('#hCode').classList.toggle('long', rh.between); $('#hName').textContent = rh.words; $('#hBetween').textContent = rh.small;
+    $('#hCode').textContent = rh.head; $('#hCode').classList.toggle('long', rh.between); $('#hName').textContent = rh.lines; $('#hBetween').textContent = rh.small;
     $('#sOut').textContent = x.strengthText || ''; $('#hNote').textContent = 'L’Oréal Professionnel numbering. Other brands use other digits.' + (x.equivalents[0] && x.equivalents[0].listed === false ? ' ' + CODE_NOTE : ''); $('#hBeyond').textContent = x.beyondNumbered && x.beyondNumbered.text ? x.beyondNumbered.text : '';
     padBase.place();
     if (lastI !== S.hl.i) { lastI = S.hl.i; padHl.invalidate(); }
     padHl.place();
     $('#strength').value = S.hl.i; $('#amount').value = S.amount; $('#amountOut').textContent = 'about ' + Math.round(S.amount * 100) + '%'; $('#amountLbl').textContent = S.place === 'moneypiece' || S.place === 'peekaboo' ? 'How much of that section' : 'How much hair';
-    syncSkin(); syncCol(); syncPlace(); syncView(); syncLight(); syncStyle(); syncNudges();
+    syncSkin(); SKINS.forEach(function (c, i) { $('#skins').children[i].style.background = C.convert.rgbToHex(allLights || !window.Hair ? c : window.Hair.skinIn(c, S.light)); }); syncCol(); syncPlace(); syncView(); syncLight(); syncStyle(); syncNudges();
     var ln = S.light === 'daylight' ? '' : 'You are looking in ' + S.light + ' light. Judge the shade in daylight.'; document.querySelectorAll('.lightnote').forEach(function (e) { e.textContent = ln; });
     if (allLights) later(renderAll);
     later(renderShort);

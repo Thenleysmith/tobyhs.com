@@ -858,5 +858,13 @@
     ctx.putImageData(img, 0, 0);
   }
 
-  global.Hair = { create: create, placements: PLACEMENTS, styles: STYLES, lights: ['daylight', 'sun', 'shade', 'evening'], stats: STATS, _internals: { buildGeom: buildGeom, maps: function (style, view, pl, W, H, amount) { var m = getMaps(style, view, W, H); return { hair: m.hair, prio: getPrio(m, pl, amount === undefined ? 1 : amount), W: W, H: H }; }, debugPrio: function (style, view, pl, W, H) { var m = getMaps(style, view, W, H), p = getPrio(m, pl, 0.45), c = mkCanvas(W, H), x = c.getContext('2d'), im = x.createImageData(W, H); for (var i = 0; i < W * H; i++) { var a = m.hair[i * 4 + 3]; var f = p[i * 4 + 1]; im.data[i * 4] = f; im.data[i * 4 + 1] = p[i * 4] < 250 ? 255 - p[i * 4] : 0; im.data[i * 4 + 2] = a ? 60 : 0; im.data[i * 4 + 3] = 255; } x.putImageData(im, 0, 0); return c; } } };
+  /* The skin colour as drawn at the middle of the face, so a swatch can match the picture in any light. */
+  function skinIn(rgb, light) {
+    var L = LIGHTS[light] || LIGHTS.daylight, D = LIGHTS.daylight, c0 = lin3(rgb);
+    function lit(Q, s, c) { return (Q.amb * Q.fill[c] * Math.pow(s, 0.6) + Q.key * Q.keyCol[c] * 0.6 * Math.pow(s, 1.6)) * Q.exp; }
+    var s = 1, lo = 0, hi = 1.6; for (var i = 0; i < 24; i++) { s = (lo + hi) / 2; if (lit(D, s, 1) > 0.97) hi = s; else lo = s; }
+    return c0.map(function (v, c) { v *= lit(L, s, c); if (v > 0.85) v = 0.85 + 0.15 * (1 - Math.exp(-(v - 0.85) / 0.15)); return clamp(lin2srgb(v), 0, 1); });
+  }
+
+  global.Hair = { skinIn: skinIn, create: create, placements: PLACEMENTS, styles: STYLES, lights: ['daylight', 'sun', 'shade', 'evening'], stats: STATS, _internals: { buildGeom: buildGeom, maps: function (style, view, pl, W, H, amount) { var m = getMaps(style, view, W, H); return { hair: m.hair, prio: getPrio(m, pl, amount === undefined ? 1 : amount), W: W, H: H }; }, debugPrio: function (style, view, pl, W, H) { var m = getMaps(style, view, W, H), p = getPrio(m, pl, 0.45), c = mkCanvas(W, H), x = c.getContext('2d'), im = x.createImageData(W, H); for (var i = 0; i < W * H; i++) { var a = m.hair[i * 4 + 3]; var f = p[i * 4 + 1]; im.data[i * 4] = f; im.data[i * 4 + 1] = p[i * 4] < 250 ? 255 - p[i * 4] : 0; im.data[i * 4 + 2] = a ? 60 : 0; im.data[i * 4 + 3] = 255; } x.putImageData(im, 0, 0); return c; } } };
 })(typeof window !== 'undefined' ? window : this);

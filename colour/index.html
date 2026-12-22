@@ -9,7 +9,7 @@
 <title>Colour</title>
 <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
 <meta name="description" content="Try orange highlights, from red to yellow, on a brunette bob, find the shade that feels like you, and take the exact shade to your hairdresser.">
-<link rel="stylesheet" href="style.css?v=0db96443">
+<link rel="stylesheet" href="style.css?v=a61ba103">
 </head>
 <body>
 <div class="app" id="app">
@@ -40,9 +40,8 @@
     <section class="panel" id="p-hair" role="tabpanel" aria-labelledby="t-hair" tabindex="-1">
       <h2 class="sr">Your hair</h2>
       <div class="read" id="bRead" aria-live="polite" aria-atomic="true">
-        <p class="words" id="bName"></p>
         <p class="code"><b id="bCode"></b> <small>L’Oréal numbering</small></p>
-        <p class="between" id="bBetween"></p>
+        <p class="words" id="bName"></p>
       </div>
       <p class="axisline" id="bAxis">Depth up and down, tone across</p>
       <div class="padgrid" id="gridBase">
@@ -50,6 +49,7 @@
         <div class="pad" id="padBase" tabindex="0" role="slider"><canvas aria-hidden="true"></canvas><div class="marker" aria-hidden="true"></div><div class="loupe" aria-hidden="true"></div></div>
         <div class="xaxis" id="bX" aria-hidden="true"></div>
       </div>
+      <p class="between" id="bBetween"></p>
       <p class="hint">Move the marker to the colour closest to your own hair. Depth is how light or dark it is. Tone is its warmth: ash is cooler, gold and mahogany are warmer. Arrow keys also work.</p>
       <fieldset class="group">
         <legend>Style</legend>
@@ -70,11 +70,9 @@
     <section class="panel" id="p-hl" role="tabpanel" aria-labelledby="t-hl" tabindex="-1" hidden>
       <h2 class="sr">Highlights</h2>
       <div class="read" id="hRead" aria-live="polite" aria-atomic="true">
-        <p class="words" id="hName"></p>
-        <button type="button" class="btn small" id="zoom" aria-pressed="false">Closer</button>
         <p class="code"><b id="hCode"></b> <small>L’Oréal numbering</small></p>
-        <p class="between" id="hBetween"></p>
-        <p class="note lightnote"></p>
+        <button type="button" class="btn small" id="zoom" aria-pressed="false">Closer</button>
+        <p class="words" id="hName"></p>
       </div>
 
       <div id="controls">
@@ -90,6 +88,8 @@
           <input type="range" id="strength" min="0" max="1" step="0.01">
           <p class="ends" aria-hidden="true"><span>Muted</span><span>Intense</span></p>
         </div>
+        <p class="between" id="hBetween"></p>
+        <p class="note lightnote"></p>
         <section class="group findbox" aria-labelledby="findHead">
           <h3 id="findHead">Not sure which shade is you?</h3>
           <p class="hint">Compare two at a time. Pick the one that feels more like you, and the steps get smaller until it settles.</p>
@@ -159,7 +159,7 @@
   </footer>
 </div>
 <script src="colour.js?v=ab9c4c10"></script>
-<script src="hair.js?v=542af307"></script>
-<script src="app.js?v=f367f357"></script>
+<script src="hair.js?v=cc68fdfd"></script>
+<script src="app.js?v=2ac75ce9"></script>
 </body>
 </html>
