@@ -25,17 +25,38 @@
   var PLACES = T.placements.map(function (p) { return p.id; });
   var LIGHTS = [['daylight', 'Daylight', 'd'], ['sun', 'Sun', 'u'], ['shade', 'Shade', 's'], ['evening', 'Evening', 'e']];
   var STYLES = [['swept', 'Swept over, tucked one side', 's'], ['centre', 'Centre parting', 'c'], ['long', 'Longer bob', 'l']];
-  var TABS = ['hair', 'hl', 'say'], TABKEY = { hair: 'h', hl: 'l', say: 's' };
+  /* The outfits tab needs window.Looks. Without it the tab is left out and the rest works. */
+  var LK = null, FULL = [], FULLIDX = Object.create(null), MKIDS = [];
+  var OCCS = [['', 'All', ''], ['everyday', 'Everyday', 'e'], ['dressed', 'Dressed up', 'd']], CUTS = [['', 'All', ''], ['femme', 'Femme', 'f'], ['neutral', 'Gender neutral', 'n']], FAMS = [['', 'All', ''], ['black', 'Black', 'b'], ['cool', 'Cool', 'c'], ['neutral', 'Neutral', 'n'], ['warm', 'Warm', 'w']];
+  var listCache = Object.create(null);
+  try {
+    var X = window.Looks;
+    if (X && typeof X.list === 'function' && typeof X.draw === 'function' && Array.isArray(X.makeup) && X.makeup.length && Array.isArray(X.outfits)) {
+      var all0 = X.list({ occasion: '', cut: '', family: '' });
+      if (Array.isArray(all0) && all0.length && all0.every(function (e) { return e && typeof e.id === 'string' && /^[\w.\-]{1,60}$/.test(e.id); })) { LK = X; FULL = all0; FULL.forEach(function (e, i) { FULLIDX[e.id] = i; }); MKIDS = X.makeup.map(function (m) { return String(m.id); }).filter(function (id) { return /^[\w\-]{1,40}$/.test(id); }); if (!MKIDS.length) LK = null; }
+    }
+  } catch (e) { LK = null; }
+  function lookList(f) {
+    var k = f.occ + '|' + f.cut + '|' + f.fam, c = listCache[k];
+    if (!c) { var a = []; try { a = LK.list({ occasion: f.occ, cut: f.cut, family: f.fam }) || []; } catch (e) { a = []; } c = listCache[k] = { a: a, ix: Object.create(null) }; a.forEach(function (x, i) { c.ix[x.id] = i; }); }
+    return c;
+  }
+  function nearestLook(id, ls) {
+    var at = FULLIDX[id]; if (at === undefined) return ls.a[0].id;
+    var best = ls.a[0].id, bd = Infinity; ls.a.forEach(function (x) { var d = Math.abs(FULLIDX[x.id] - at); if (d < bd) { bd = d; best = x.id; } }); return best;
+  }
+  var TABS = ['hair', 'hl'].concat(LK ? ['outfits'] : [], ['say']), TABKEY = { hair: 'h', hl: 'l', outfits: 'o', say: 's' };
   var HT = T.highlightTones, stopT = function (id, fb) { var f = HT.filter(function (x) { return x.id === id; })[0]; return f ? f.t : fb; };
   var T_GOLD = stopT('gold', HT[0].t), T_COPPER = stopT('copper', HT[Math.floor(HT.length / 2)].t), T_MID = T_COPPER;
-  var DEF = { base: { d: 4, t: 1 }, hl: { d: 7, t: T_MID, i: 0.5 }, skin: 2, coloured: '', place: 'chunky', amount: 0.45, style: 'swept', view: 'front', light: 'daylight', tab: 'hair' };
+  var DEF = { base: { d: 4, t: 1 }, hl: { d: 7, t: T_MID, i: 0.5 }, skin: 2, coloured: '', place: 'chunky', amount: 0.45, style: 'swept', view: 'front', light: 'daylight', tab: 'hair', look: '', makeup: '', crop: 'full', occ: '', cut: '', fam: '' };
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
   function num(s, lo, hi) { if (typeof s !== 'string' || !/^-?\d{1,3}(\.\d{1,4})?$/.test(s)) return null; var n = +s; return isFinite(n) ? clamp(n, lo, hi) : null; }
-  function parse(hash) {
+  function parse(hash) { var S = parse0(hash); fixOutfits(S); return S; }
+  function parse0(hash) {
     var S = copy(DEF);
     if (typeof hash !== 'string' || hash.length > 600) return S;
     try { hash = decodeURIComponent(hash); } catch (e) { return S; }
-    if (hash.length > 300) return S;
+    if (hash.length > 420) return S;
     hash.replace(/^#/, '').split('&').forEach(function (part) {
       var i = part.indexOf('='); if (i < 1) return;
       var k = part.slice(0, i), v = part.slice(i + 1), p = v.split(',');
@@ -49,12 +70,28 @@
       else if (k === 'c') { if (v === 'n') S.coloured = 'no'; else if (v === 'y') S.coloured = 'yes'; else if (v === 'u') S.coloured = 'unsure'; }
       else if (k === 'k') { if (/^[0-5]$/.test(v)) S.skin = +v; }
       else if (k === 't') { TABS.forEach(function (x) { if (TABKEY[x] === v) S.tab = x; }); }
+      else if (LK) {
+        if (k === 'f') { if (FULLIDX[v] !== undefined) S.look = v; }
+        else if (k === 'm') { if (MKIDS.indexOf(v) >= 0) S.makeup = v; }
+        else if (k === 'x') { if (v === 'f') S.crop = 'face'; else if (v === 'u') S.crop = 'full'; }
+        else if (k === 'q') { OCCS.forEach(function (L) { if (L[2] && L[2] === v) S.occ = L[0]; }); }
+        else if (k === 'u') { CUTS.forEach(function (L) { if (L[2] && L[2] === v) S.cut = L[0]; }); }
+        else if (k === 'r') { FAMS.forEach(function (L) { if (L[2] && L[2] === v) S.fam = L[0]; }); }
+      }
     });
     return S;
   }
-  function ser(S) {
+  function fixOutfits(S) {
+    if (!LK) return;
+    var ls = lookList(S); if (!ls.a.length) { S.occ = S.cut = S.fam = ''; ls = lookList(S); }
+    if (!S.look || ls.ix[S.look] === undefined) S.look = S.look ? nearestLook(S.look, ls) : ls.a[0].id;
+    if (MKIDS.indexOf(S.makeup) < 0) S.makeup = MKIDS[0];
+  }
+  var short1 = function (list, v) { var f = list.filter(function (L) { return L[0] === v; })[0]; return f ? f[2] : ''; };
+  function ser(S, bare) {
     return 'b=' + S.base.d + ',' + S.base.t + '&h=' + S.hl.d + ',' + S.hl.t + ',' + S.hl.i + '&p=' + S.place + '&a=' + S.amount + '&v=' + (S.view === 'back' ? 'b' : 'f') +
-      '&l=' + LIGHTS.filter(function (L) { return L[0] === S.light; })[0][2] + '&y=' + STYLES.filter(function (L) { return L[0] === S.style; })[0][2] + (S.coloured ? '&c=' + S.coloured.charAt(0) : '') + '&k=' + S.skin + '&t=' + TABKEY[S.tab];
+      '&l=' + LIGHTS.filter(function (L) { return L[0] === S.light; })[0][2] + '&y=' + STYLES.filter(function (L) { return L[0] === S.style; })[0][2] + (S.coloured ? '&c=' + S.coloured.charAt(0) : '') + '&k=' + S.skin + '&t=' + TABKEY[S.tab] +
+      (LK && !bare ? '&f=' + S.look + (S.makeup !== MKIDS[0] ? '&m=' + S.makeup : '') + (S.crop === 'face' ? '&x=f' : '') + (S.occ ? '&q=' + short1(OCCS, S.occ) : '') + (S.cut ? '&u=' + short1(CUTS, S.cut) : '') + (S.fam ? '&r=' + short1(FAMS, S.fam) : '') : '');
   }
   var S = parse(location.hash);
   var B = function () { return C.base(S.base.d, S.base.t); };
@@ -231,10 +268,10 @@
   $('#zoom').addEventListener('click', function () { zoom = !zoom; $('#zoom').setAttribute('aria-pressed', zoom); $('#zoom').textContent = zoom ? 'Whole range' : 'Closer'; if (zoom) zc = [S.hl.t, S.hl.d]; padHl.paint(); });
 
   /* ---------- sync everything to the state ---------- */
-  var lastI = -1, hashTimer = 0;
+  var lastI = -1, hashTimer = 0, O = null;
   function sync() {
     var b = B(), x = H(), pl = T.placements.filter(function (p) { return p.id === S.place; })[0];
-    if (hair && !cmp) hair.set(hairOpts(x));
+    if (hair && !cmp && S.tab !== 'outfits') hair.set(hairOpts(x));
     var rb = reading(b), rh = reading(x);
     $('#hair').setAttribute('aria-label', 'A bob haircut. Base ' + rb.words + ' (' + rb.head + '), with ' + rh.words + ' (' + rh.head + ') highlights placed as ' + pl.term + ', about ' + Math.round(S.amount * 100) + ' percent of the hair.');
     $('#bCode').textContent = rb.head; $('#bCode').classList.toggle('long', rb.between); $('#bName').textContent = rb.lines; $('#bBetween').textContent = rb.small;
@@ -251,28 +288,34 @@
     later(renderShort);
     if (S.tab === 'say') later(renderSpec);
     if (cmp) cmpPics();
-    clearTimeout(hashTimer); hashTimer = setTimeout(function () { try { history.replaceState(null, '', location.pathname + location.search + '#' + ser(S)); } catch (e) { } }, 200);
+    if (O) O.sync(b, x);
+    saveHash();
   }
+  function saveHash() { clearTimeout(hashTimer); hashTimer = setTimeout(function () { try { history.replaceState(null, '', location.pathname + location.search + '#' + ser(S)); } catch (e) { } }, 200); }
   $('#strength').addEventListener('input', function (e) { S.hl = { d: S.hl.d, t: S.hl.t, i: r2(clamp(+e.target.value, 0, 1)) }; sync(); });
   $('#amount').addEventListener('input', function (e) { S.amount = r2(clamp(+e.target.value, 0.05, 1)); sync(); });
 
   /* ---------- tabs ---------- */
+  if (!LK) { $('#t-outfits').remove(); $('#p-outfits').remove(); $('.tabs').classList.add('three'); }
   var tabEls = TABS.map(function (t) { return $('#t-' + t); });
   function showTab(t, focus, top) {
     if (cmp) cmpEnd(true);
+    var o = t === 'outfits'; if (o && allLights) setAll(false);
     S.tab = t;
+    $('#app').classList.toggle('omode', o); $('#every').hidden = o;
     TABS.forEach(function (x, i) { var on = x === t; tabEls[i].setAttribute('aria-selected', on); tabEls[i].tabIndex = on ? 0 : -1; $('#p-' + x).hidden = !on; });
     if (focus) $('#t-' + t).focus();
     if (t === 'say') renderSpec();
     if (top) window.scrollTo(0, 0);
-    requestAnimationFrame(function () { padBase.paint(); padHl.paint(); });
+    if (O) { if (o) O.enter(); else O.leave(); }
+    requestAnimationFrame(function () { padBase.paint(); padHl.paint(); if (!o && hair) hair.resize(); });
     sync();
   }
   tabEls.forEach(function (b, i) {
     b.addEventListener('click', function () { showTab(TABS[i]); });
     b.addEventListener('keydown', function (e) {
       var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'Home' ? 'h' : e.key === 'End' ? 'e' : 0; if (!d) return; e.preventDefault();
-      var n = d === 'h' ? 0 : d === 'e' ? 2 : (i + d + 3) % 3; showTab(TABS[n], true);
+      var n = d === 'h' ? 0 : d === 'e' ? TABS.length - 1 : (i + d + TABS.length) % TABS.length; showTab(TABS[n], true);
     });
   });
   document.querySelectorAll('[data-go]').forEach(function (b) { b.addEventListener('click', function () { showTab(b.getAttribute('data-go'), false, true); }); });
@@ -442,7 +485,7 @@
     L.push('', 'Same shade in other brands (nearest by name, not exact):'); m.brands.forEach(function (e) { L.push('- ' + brandLine(e) + ' ' + e.note); });
     L.push('', 'The same digit means different colours in different brands. Wella 4 is red, L’Oréal 4 is copper. Always name the brand.', '', 'Questions to ask:'); m.qs.forEach(function (q) { L.push('- ' + q); });
     L.push('', 'Care, fading and the allergy test:'); T.safety.forEach(function (q) { L.push('- ' + q.text); });
-    L.push('', 'No Pantone code: Pantone is not a hair colour system. Hex and CIELAB values are a guide to this screen only.', 'Link to this look: ' + location.href.split('#')[0] + '#' + ser(S));
+    L.push('', 'No Pantone code: Pantone is not a hair colour system. Hex and CIELAB values are a guide to this screen only.', 'Link to this look: ' + location.href.split('#')[0] + '#' + ser(S, true));
     return L.join('\n');
   }
   function say(msg) { $('#actMsg').textContent = msg; }
@@ -500,6 +543,173 @@
   window.addEventListener('afterprint', function () { Array.from(document.querySelectorAll('#spec details')).forEach(function (d, i) { d.open = !!printed[i]; }); });
   $('#print').addEventListener('click', function () { renderSpec(); window.print(); });
 
+
+  /* ---------- outfits ---------- */
+  function outfits() {
+    var car = $('#car'), track = car.firstElementChild, box = car.parentNode, live = $('#oLive'), nameEl = $('#oName'), colEl = $('#oCol'), posEl = $('#oPos'), scrub = $('#oScrub'), swrow = $('#oSw'), prev = $('#oPrev'), next = $('#oNext');
+    var cells = h('div', { class: 'cells' }), layer = h('div', { class: 'layer' }); track.append(cells, layer);
+    var OUT = Object.create(null), PAL = Object.create(null); LK.outfits.forEach(function (o) { OUT[o.id] = o; }); (LK.palettes || []).forEach(function (p) { PAL[p.id] = p; });
+    var idOf = function (v) { return v && typeof v === 'object' ? v.id : v; };
+    var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var ls = lookList(S), N = 0, cur = 0, built = -1, geo = { W: 0, H: 0, sw: 0, pad: 0, dpr: 1, crop: '' }, ver = 1, sig = '', opts = null;
+    var pool = [], byIdx = new Map(), raf = 0, lastSl = -1, idle = 9, target = -1, active = false, liveT = 0, lastOut = '', fitW = 0, lastShade = '', fitCtx = document.createElement('canvas').getContext('2d');
+
+    function buildOpts() { return { base: B().rgb, highlight: H().rgb, skin: SKINS[S.skin], placement: S.place, amount: S.amount, style: S.style, light: S.light, makeup: S.makeup, crop: S.crop }; }
+    function release(e) { if (e.idx >= 0) byIdx.delete(e.idx); e.idx = -1; e.ver = -1; e.cv.style.visibility = 'hidden'; }
+    function releaseAll() { pool.forEach(release); }
+    function measure() {
+      var W = car.clientWidth, Hh = car.clientHeight; if (!W || !Hh) return false;
+      var face = S.crop === 'face', sw = Math.round(face ? Math.min(W * 0.8, Hh) : Math.min(W * 0.56, Hh * 0.44)), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (W === geo.W && Hh === geo.H && sw === geo.sw && dpr === geo.dpr) return true;
+      geo = { W: W, H: Hh, sw: sw, pad: (W - sw) / 2, dpr: dpr };
+      box.style.setProperty('--sw', sw + 'px'); box.style.setProperty('--pad', geo.pad + 'px');
+      pool.forEach(function (e) { e.cv.width = Math.round(sw * dpr); e.cv.height = Math.round(Hh * dpr); release(e); });
+      fitW = 0; return true;
+    }
+    function newEntry() {
+      var cv = h('canvas', { 'aria-hidden': 'true' }); cv.width = Math.round(geo.sw * geo.dpr); cv.height = Math.round(geo.H * geo.dpr); cv.style.visibility = 'hidden'; layer.append(cv);
+      var e = { cv: cv, idx: -1, ver: -1, op: 1 }; pool.push(e); return e;
+    }
+    function freeEntry(cf) {
+      for (var k = 0; k < pool.length; k++) if (pool[k].idx < 0) return pool[k];
+      if (pool.length < Math.ceil(geo.W / geo.sw) + 6) return newEntry();
+      var far = pool[0]; pool.forEach(function (e) { if (Math.abs(e.idx - cf) > Math.abs(far.idx - cf)) far = e; }); release(far); return far;
+    }
+    function drawAt(i, cf) {
+      var e = byIdx.get(i); if (!e) { e = freeEntry(cf); e.idx = i; byIdx.set(i, e); e.cv.style.left = i * geo.sw + 'px'; }
+      var cv = e.cv, g = cv.getContext('2d'), o = {}, k; for (k in opts) o[k] = opts[k]; o.look = ls.a[i].id;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+      try { LK.draw(cv, o); } catch (err) { }
+      e.ver = ver; cv.style.visibility = 'visible';
+    }
+    function pump() {
+      raf = 0; if (!active || !N || !geo.sw || !opts) return;
+      var sl = car.scrollLeft, moved = Math.abs(sl - lastSl) > 0.5; lastSl = sl; idle = moved ? 0 : idle + 1;
+      var sw = geo.sw, cf = sl / sw, c = clamp(Math.round(cf), 0, N - 1); if (c !== cur) setCur(c);
+      var i0 = Math.max(0, Math.floor((sl - geo.pad) / sw)), i1 = Math.min(N - 1, Math.ceil((sl + geo.W - geo.pad) / sw) - 1), lo = Math.max(0, i0 - 1), hi = Math.min(N - 1, i1 + 1);
+      pool.forEach(function (e) { if (e.idx >= 0 && (e.idx < lo || e.idx > hi)) release(e); });
+      var need = []; for (var i = lo; i <= hi; i++) need.push(i); need.sort(function (a, b) { return Math.abs(a - cf) - Math.abs(b - cf); });
+      var fast = idle < 2, n = 0, left = false;
+      need.forEach(function (i) {
+        var e = byIdx.get(i); if (e && e.ver === ver) return;
+        var vis = i >= i0 && i <= i1;
+        if (fast ? n >= 2 : (!vis && n > 0)) { left = true; return; }
+        drawAt(i, cf); n++;
+      });
+      pool.forEach(function (e) { var op = e.idx === cur ? 1 : 0.5; if (e.op !== op) { e.op = op; e.cv.style.opacity = op; } });
+      if (target >= 0 && !fast && (Math.abs(sl - target * sw) < 1.5 || idle > 12)) target = -1;
+      if (fast || left || target >= 0) raf = requestAnimationFrame(pump);
+    }
+    function kick() { if (!raf && active) raf = requestAnimationFrame(pump); }
+    function fitName(txt) {
+      var el = nameEl; if (!fitW) fitW = el.clientWidth; if (!fitW) return;
+      fitCtx.font = '500 17px ' + getComputedStyle(el).fontFamily; var w = fitCtx.measureText(txt).width;
+      el.style.fontSize = (w <= fitW ? 17 : Math.max(13, Math.floor(170 * fitW / w) / 10)) + 'px';
+    }
+    function swatchBg(p) {
+      var c = (p && p.swatch || ['#888']).slice(0, 3); if (c.length === 1) return c[0];
+      var st = 100 / c.length; return 'linear-gradient(90deg,' + c.map(function (x, i) { return x + ' ' + i * st + '% ' + (i + 1) * st + '%'; }).join(',') + ')';
+    }
+    function drawRead() {
+      var look = ls.a[cur]; if (!look) return;
+      var oid = idOf(look.outfit) || look.id.split('.')[0], pid = idOf(look.palette) || look.id.split('.').slice(1).join('.');
+      nameEl.textContent = look.name; nameEl.title = look.name; fitName(look.name); colEl.textContent = look.colourName || ''; posEl.textContent = (cur + 1) + ' of ' + N;
+      scrub.setAttribute('aria-valuetext', (cur + 1) + ' of ' + N);
+      prev.setAttribute('aria-disabled', cur <= 0); next.setAttribute('aria-disabled', cur >= N - 1);
+      var out = OUT[oid], cols = out && Array.isArray(out.colours) ? out.colours : [pid];
+      if (lastOut !== oid) {
+        lastOut = oid; swrow.textContent = '';
+        cols.forEach(function (c) { var p = PAL[c]; var b = h('button', { type: 'button', role: 'radio', 'data-v': c, 'aria-checked': 'false', tabindex: '-1', 'aria-label': p ? p.name : c, title: p ? p.name : c, onclick: function () { recolour(c); } }); b.style.background = swatchBg(p); swrow.append(b); });
+      }
+      Array.from(swrow.children).forEach(function (b) { var on = b.getAttribute('data-v') === pid; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && swrow.scrollWidth > swrow.clientWidth) { var l = b.offsetLeft, w = b.offsetWidth; if (l < swrow.scrollLeft || l + w > swrow.scrollLeft + swrow.clientWidth) swrow.scrollLeft = l - (swrow.clientWidth - w) / 2; } });
+    }
+    function setCur(c) {
+      cur = c; S.look = ls.a[c].id; drawRead(); if (+scrub.value !== c) scrub.value = c;
+      clearTimeout(liveT); liveT = setTimeout(function () { var l = ls.a[cur]; if (l) live.textContent = l.name + ', ' + (l.colourName || ''); }, 350); saveHash();
+    }
+    function showIndex(i) { // jump with no animation, redrawing the names
+      i = clamp(i, 0, N - 1); target = -1; car.scrollLeft = i * geo.sw; lastSl = car.scrollLeft; idle = 2; setCur(i); kick();
+    }
+    function goTo(i, smooth) {
+      i = clamp(i, 0, N - 1); target = i; car.scrollTo({ left: i * geo.sw, behavior: smooth && !reduce.matches ? 'smooth' : 'auto' }); kick();
+    }
+    function step(d) { var t = clamp((target >= 0 ? target : cur) + d, 0, N - 1); goTo(t, true); }
+    function rebuild() {
+      ls = lookList(S); N = ls.a.length; releaseAll();
+      if (built !== N || cells.childElementCount !== N) { cells.textContent = ''; var fr = document.createDocumentFragment(); for (var i = 0; i < N; i++) fr.append(document.createElement('i')); cells.append(fr); built = N; }
+      scrub.max = Math.max(0, N - 1); lastOut = ''; geo.sw = 0; measure(); opts = buildOpts(); ver++;
+      showIndex(ls.ix[S.look] === undefined ? 0 : ls.ix[S.look]);
+    }
+    function recolour(pid) {
+      var look = ls.a[cur], oid = idOf(look.outfit) || look.id.split('.')[0], id = oid + '.' + pid; if (id === look.id) return;
+      if (FULLIDX[id] === undefined) return; S.look = id;
+      if (ls.ix[id] === undefined) { S.fam = ''; rebuild(); syncUI(); } else showIndex(ls.ix[id]);
+      var b = swrow.querySelector('[data-v="' + pid + '"]'); if (b) b.focus({ preventScroll: true });
+    }
+    function filter(g, v) {
+      if (S[g] === v) return; var t = {}; t.occ = S.occ; t.cut = S.cut; t.fam = S.fam; t[g] = v; if (!lookList(t).a.length) return;
+      S[g] = v;
+      var nl = lookList(S); if (nl.ix[S.look] === undefined) S.look = nearestLook(S.look, nl);
+      rebuild(); syncUI(); sync();
+    }
+    /* controls */
+    var seg = function (id, list, g) {
+      var box2 = $(id), f = radios(box2, list.map(function (L) { return { v: L[0], t: L[1] }; }), function () { return S[g]; }, function (v) { filter(g, v); }, function (b, it) { b.textContent = it.t; });
+      return function () { f(); Array.from(box2.children).forEach(function (b) { var t = { occ: S.occ, cut: S.cut, fam: S.fam }; t[g] = b.getAttribute('data-v'); b.setAttribute('aria-disabled', !lookList(t).a.length); }); };
+    };
+    var syncFo = seg('#oFo', OCCS, 'occ'), syncFu = seg('#oFu', CUTS, 'cut'), syncFr = seg('#oFr', FAMS, 'fam');
+    var syncCrop = radios($('#oCrop'), [{ v: 'full', t: 'Full length' }, { v: 'face', t: 'Face' }], function () { return S.crop; }, function (v) { S.crop = v; sync(); }, function (b, it) { b.textContent = it.t; });
+    var syncMk = radios($('#oMk'), LK.makeup.filter(function (m) { return MKIDS.indexOf(String(m.id)) >= 0; }).map(function (m) { return { v: String(m.id), m: m }; }), function () { return S.makeup; }, function (v) { S.makeup = v; sync(); },
+      function (b, it) { var d = h('span', { class: 'dot2' }); if (it.m.swatch) d.style.background = it.m.swatch; else d.classList.add('bare'); b.append(d, it.m.name); if (it.m.text) b.title = it.m.text; });
+    var tone = $('#oTone'), depth = $('#oDepth');
+    tone.min = R.highlight.tone[0]; tone.max = R.highlight.tone[1]; depth.min = R.highlight.depth[0]; depth.max = R.highlight.depth[1];
+    tone.setAttribute('aria-label', 'Highlight tone'); depth.setAttribute('aria-label', 'Highlight depth');
+    tone.addEventListener('input', function () { S.hl = { d: S.hl.d, t: r2(clamp(+tone.value, R.highlight.tone[0], R.highlight.tone[1])), i: S.hl.i }; sync(); });
+    depth.addEventListener('input', function () { S.hl = { d: r2(clamp(+depth.value, R.highlight.depth[0], R.highlight.depth[1])), t: S.hl.t, i: S.hl.i }; sync(); });
+    function gradient(kind) {
+      var lo = kind === 't' ? R.highlight.tone[0] : R.highlight.depth[0], hi = kind === 't' ? R.highlight.tone[1] : R.highlight.depth[1], st = [];
+      for (var k = 0; k <= 8; k++) { var v = lo + (hi - lo) * k / 8; st.push(C.highlight(kind === 't' ? S.hl.d : v, kind === 't' ? v : S.hl.t, S.hl.i).hex + ' ' + k * 12.5 + '%'); }
+      return 'linear-gradient(90deg,' + st.join(',') + ')';
+    }
+    function syncShade(x) {
+      if (+tone.value !== S.hl.t) tone.value = S.hl.t; if (+depth.value !== S.hl.d) depth.value = S.hl.d;
+      var rh = reading(x); $('#oCode').textContent = rh.head; $('#oCode').classList.toggle('long', rh.between); tone.setAttribute('aria-valuetext', x.toneName || rh.words); depth.setAttribute('aria-valuetext', x.depthName || rh.words);
+      var k = S.hl.d + ',' + S.hl.i + ',' + S.hl.t; if (k !== lastShade) { lastShade = k; tone.style.setProperty('--g', gradient('t')); depth.style.setProperty('--g', gradient('d')); }
+    }
+    function syncUI() { syncFo(); syncFu(); syncFr(); syncCrop(); syncMk(); }
+    $('#oSurp').addEventListener('click', function () {
+      var i = Math.floor(Math.random() * N); if (N > 1 && i === cur) i = (i + 1 + Math.floor(Math.random() * (N - 1))) % N;
+      S.makeup = MKIDS[Math.floor(Math.random() * MKIDS.length)]; sync(); showIndex(i);
+    });
+    prev.addEventListener('click', function () { if (prev.getAttribute('aria-disabled') !== 'true') step(-1); });
+    next.addEventListener('click', function () { if (next.getAttribute('aria-disabled') !== 'true') step(1); });
+    scrub.addEventListener('input', function () { var v = clamp(+scrub.value, 0, N - 1); target = v; car.scrollLeft = v * geo.sw; kick(); });
+    car.addEventListener('scroll', kick, { passive: true });
+    car.addEventListener('keydown', function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey) return; var k = e.key;
+      if (k === 'ArrowLeft') step(-1); else if (k === 'ArrowRight') step(1); else if (k === 'Home') goTo(0, false); else if (k === 'End') goTo(N - 1, false); else return;
+      e.preventDefault();
+    });
+    track.addEventListener('click', function (e) {
+      var i = Math.floor((e.clientX - car.getBoundingClientRect().left + car.scrollLeft - geo.pad) / geo.sw); if (i >= 0 && i < N && i !== cur) goTo(i, true);
+    });
+    new ResizeObserver(function () { if (!active) return; var c = cur; if (measure()) { fitW = 0; showIndex(c); } }).observe(car);
+    new ResizeObserver(function () { fitW = 0; if (active) drawRead(); }).observe($('.otext'));
+    return {
+      enter: function () { active = true; rebuild(); syncUI(); },
+      leave: function () { active = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
+      sync: function (b, x) {
+        syncShade(x); if (!active) return;
+        var s = [b.hex, x.hex, S.skin, S.place, S.amount, S.style, S.light, S.makeup, S.crop].join('|'), before = geo.sw;
+        measure(); if (geo.sw !== before) showIndex(cur);
+        if (s !== sig) { sig = s; opts = buildOpts(); ver++; kick(); }
+        syncUI();
+      },
+      dbg: { get n() { return N; }, get cur() { return cur; }, get ver() { return ver; }, get list() { return ls.a; }, get geo() { return geo; }, goTo: goTo, showIndex: showIndex, entries: function () { return pool.map(function (e) { return { idx: e.idx, ver: e.ver, vis: e.cv.style.visibility, left: e.cv.style.left, cv: e.cv }; }); }, get target() { return target; } }
+    };
+  }
+  O = LK ? outfits() : null;
+
   /* ---------- start ---------- */
   var mq = window.matchMedia('(min-width: 900px)');
   function placeTabs() { var t = $('.tabs'); if (mq.matches) $('.panels').prepend(t); else $('#stage').append(t); }
@@ -507,7 +717,7 @@
   $('#aboutBtn').addEventListener('click', function () { var o = $('#about').hidden; $('#about').hidden = !o; $('#aboutBtn').setAttribute('aria-expanded', o); });
   new ResizeObserver(function () { if (allLights) later(renderAll); if (hair && !cmp) hair.resize(); ['A', 'B'].forEach(function (k) { if (sideHair[k]) sideHair[k].resize(); }); }).observe($('#pics'));
   window.addEventListener('hashchange', function () { var n = parse(location.hash); if (ser(n) !== ser(S)) { S = n; if (cmp) cmpEnd(true); showTab(S.tab); } });
-  window.__cl = { R: R, setAll: setAll, get all() { return allLights; }, get S() { return S; }, parse: parse, ser: ser, specText: specText, makeImage: makeImage, get cmp() { return cmp; }, get mem() { return mem; }, AX: AX };
+  window.__cl = { get o() { return O && O.dbg; }, R: R, setAll: setAll, get all() { return allLights; }, get S() { return S; }, parse: parse, ser: ser, specText: specText, makeImage: makeImage, get cmp() { return cmp; }, get mem() { return mem; }, AX: AX };
   showTab(S.tab);
   sync();
 })();

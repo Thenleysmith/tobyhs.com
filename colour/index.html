@@ -9,7 +9,7 @@
 <title>Colour</title>
 <link rel="icon" href="../img/icon.svg" type="image/svg+xml">
 <meta name="description" content="Try orange highlights, from red to yellow, on a brunette bob, find the shade that feels like you, and take the exact shade to your hairdresser.">
-<link rel="stylesheet" href="style.css?v=a61ba103">
+<link rel="stylesheet" href="style.css?v=dea3effd">
 </head>
 <body>
 <div class="app" id="app">
@@ -30,7 +30,8 @@
     <div class="tabs" role="tablist" aria-label="Steps">
       <button type="button" role="tab" id="t-hair" aria-controls="p-hair" aria-selected="true">Your hair</button>
       <button type="button" role="tab" id="t-hl" aria-controls="p-hl" aria-selected="false" tabindex="-1">Highlights</button>
-      <button type="button" role="tab" id="t-say" aria-controls="p-say" aria-selected="false" tabindex="-1">For your hairdresser</button>
+      <button type="button" role="tab" id="t-outfits" aria-controls="p-outfits" aria-selected="false" tabindex="-1">Outfits</button>
+      <button type="button" role="tab" id="t-say" aria-controls="p-say" aria-selected="false" tabindex="-1" aria-label="For your hairdresser">Hairdresser</button>
     </div>
   </section>
 
@@ -140,6 +141,34 @@
       <div id="cmpBox" hidden></div>
     </section>
 
+    <section class="panel" id="p-outfits" role="tabpanel" aria-labelledby="t-outfits" tabindex="-1" hidden>
+      <h2 class="sr">Outfits</h2>
+      <div class="carbox"><div class="car" id="car" tabindex="0" role="group" aria-roledescription="carousel" aria-label="Looks"><div class="track" id="track"></div></div></div>
+      <p class="sr" id="oLive" aria-live="polite" aria-atomic="true"></p>
+      <div class="ocol">
+        <div class="oread" id="oRead">
+          <button type="button" class="obtn" id="oPrev" aria-label="Previous look">&lsaquo;</button>
+          <div class="otext"><p class="oname" id="oName"></p><p class="osub"><span id="oCol"></span><span id="oPos"></span></p></div>
+          <button type="button" class="obtn" id="oNext" aria-label="Next look">&rsaquo;</button>
+        </div>
+        <div class="swrow" id="oSw" role="radiogroup" aria-label="Colour"></div>
+        <input type="range" id="oScrub" min="0" max="0" step="1" aria-label="Move through the looks">
+        <section class="ogrp"><h3 id="oMkH">Makeup</h3><div class="chips" id="oMk" role="radiogroup" aria-labelledby="oMkH"></div></section>
+        <div class="orow"><div class="seg" id="oCrop" role="radiogroup" aria-label="Show"></div><button type="button" class="btn" id="oSurp">Surprise me</button></div>
+        <section class="ogrp" aria-labelledby="oShH"><h3 id="oShH">Highlight shade, L’Oréal numbering</h3>
+          <div class="oshade">
+            <label for="oTone">Tone</label><input type="range" id="oTone" step="0.05"><p class="ocode" id="oCode"></p>
+            <label for="oDepth">Depth</label><input type="range" id="oDepth" step="0.05">
+          </div>
+        </section>
+        <section class="ogrp"><h3>Filters</h3>
+          <p class="flab" id="oFoH">Occasion</p><div class="seg" id="oFo" role="radiogroup" aria-labelledby="oFoH"></div>
+          <p class="flab" id="oFuH">Cut</p><div class="seg" id="oFu" role="radiogroup" aria-labelledby="oFuH"></div>
+          <p class="flab" id="oFrH">Colour</p><div class="seg" id="oFr" role="radiogroup" aria-labelledby="oFrH"></div>
+        </section>
+      </div>
+    </section>
+
     <section class="panel" id="p-say" role="tabpanel" aria-labelledby="t-say" tabindex="-1" hidden>
       <h2>For your hairdresser</h2>
       <div class="row acts" id="acts">
@@ -160,6 +189,7 @@
 </div>
 <script src="colour.js?v=ab9c4c10"></script>
 <script src="hair.js?v=cc68fdfd"></script>
-<script src="app.js?v=2ac75ce9"></script>
+<script src="looks.js?v=348ca364"></script>
+<script src="app.js?v=4f58c011"></script>
 </body>
 </html>
