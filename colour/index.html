@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Colour</title>
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+<meta name="description" content="Try orange highlights, from red to yellow, on a brunette bob, find the shade that feels like you, and take the exact shade to your hairdresser.">
+<link rel="stylesheet" href="style.css?v=0db96443">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <h1>Colour</h1>
+    <button type="button" class="linkbtn" id="aboutBtn" aria-expanded="false" aria-controls="about">About</button>
+  </header>
+  <p class="about" id="about" hidden>Try orange highlights, from red to yellow, on a brunette bob. Find the shade that feels like you, then take the exact shade to your hairdresser.</p>
+
+  <section class="stage" id="stage" aria-label="Your hair with the highlights">
+    <div class="pics" id="pics">
+      <div class="pic main" id="picMain"><canvas id="hair" role="img" aria-label="A bob haircut with orange highlights"></canvas></div>
+      <button class="pic side" id="picA" type="button" hidden><canvas id="hairA" aria-hidden="true"></canvas><span class="tag" id="tagA">Left</span></button>
+      <button class="pic side" id="picB" type="button" hidden><canvas id="hairB" aria-hidden="true"></canvas><span class="tag" id="tagB">Right</span></button>
+      <div class="grid4" id="grid4" hidden></div>
+    </div>
+    <div class="lightbar" id="lightbar"><div class="seg quiet" id="lights" role="radiogroup" aria-label="Light"></div><button type="button" class="allbtn" id="every" aria-pressed="false" aria-label="See it in every light, all four">All four</button></div>
+    <div class="tabs" role="tablist" aria-label="Steps">
+      <button type="button" role="tab" id="t-hair" aria-controls="p-hair" aria-selected="true">Your hair</button>
+      <button type="button" role="tab" id="t-hl" aria-controls="p-hl" aria-selected="false" tabindex="-1">Highlights</button>
+      <button type="button" role="tab" id="t-say" aria-controls="p-say" aria-selected="false" tabindex="-1">For your hairdresser</button>
+    </div>
+  </section>
+
+  <main class="panels">
+    <noscript><p class="plain">This page needs JavaScript to draw the hair and the colour pads.</p></noscript>
+
+    <section class="panel" id="p-hair" role="tabpanel" aria-labelledby="t-hair" tabindex="-1">
+      <h2 class="sr">Your hair</h2>
+      <div class="read" id="bRead" aria-live="polite" aria-atomic="true">
+        <p class="words" id="bName"></p>
+        <p class="code"><b id="bCode"></b> <small>L’Oréal numbering</small></p>
+        <p class="between" id="bBetween"></p>
+      </div>
+      <p class="axisline" id="bAxis">Depth up and down, tone across</p>
+      <div class="padgrid" id="gridBase">
+        <div class="yaxis" id="bY" aria-hidden="true"></div>
+        <div class="pad" id="padBase" tabindex="0" role="slider"><canvas aria-hidden="true"></canvas><div class="marker" aria-hidden="true"></div><div class="loupe" aria-hidden="true"></div></div>
+        <div class="xaxis" id="bX" aria-hidden="true"></div>
+      </div>
+      <p class="hint">Move the marker to the colour closest to your own hair. Depth is how light or dark it is. Tone is its warmth: ash is cooler, gold and mahogany are warmer. Arrow keys also work.</p>
+      <fieldset class="group">
+        <legend>Style</legend>
+        <div class="seg tall" id="styles" role="radiogroup" aria-label="Style"></div>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Has your hair been coloured or lightened before?</legend>
+        <div class="seg" id="colSeg" role="radiogroup" aria-label="Coloured or lightened before"></div>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Skin tone</legend>
+        <p class="hint">Only here to help you judge the colour against skin.</p>
+        <div class="skins" id="skins" role="radiogroup" aria-label="Skin tone"></div>
+      </fieldset>
+      <p class="next"><button type="button" class="btn primary" data-go="hl">Next: highlights</button></p>
+    </section>
+
+    <section class="panel" id="p-hl" role="tabpanel" aria-labelledby="t-hl" tabindex="-1" hidden>
+      <h2 class="sr">Highlights</h2>
+      <div class="read" id="hRead" aria-live="polite" aria-atomic="true">
+        <p class="words" id="hName"></p>
+        <button type="button" class="btn small" id="zoom" aria-pressed="false">Closer</button>
+        <p class="code"><b id="hCode"></b> <small>L’Oréal numbering</small></p>
+        <p class="between" id="hBetween"></p>
+        <p class="note lightnote"></p>
+      </div>
+
+      <div id="controls">
+        <div class="padgrid" id="gridHl">
+          <p class="axisname sr" id="hAxis"></p>
+          <div class="yaxis" id="hY" aria-hidden="true"></div>
+          <div class="pad" id="padHl" tabindex="0" role="slider"><canvas aria-hidden="true"></canvas><div class="marker" aria-hidden="true"></div><div class="loupe" aria-hidden="true"></div></div>
+          <div class="xaxis" id="hX" aria-hidden="true"></div>
+        </div>
+
+        <div class="slider">
+          <label for="strength">Strength <output id="sOut"></output></label>
+          <input type="range" id="strength" min="0" max="1" step="0.01">
+          <p class="ends" aria-hidden="true"><span>Muted</span><span>Intense</span></p>
+        </div>
+        <section class="group findbox" aria-labelledby="findHead">
+          <h3 id="findHead">Not sure which shade is you?</h3>
+          <p class="hint">Compare two at a time. Pick the one that feels more like you, and the steps get smaller until it settles.</p>
+          <div class="row">
+            <button type="button" class="btn primary" id="compare">Compare</button>
+            <button type="button" class="btn" id="save">Save this shade</button>
+          </div>
+          <p class="status" id="saveMsg" role="status"></p>
+        </section>
+        <p class="beyond" id="hBeyond"></p>
+        <p class="hint" id="depthWord"></p>
+
+        <h3>Small changes</h3>
+        <div class="nudges" id="nudges"></div>
+        <p class="hint">Each press moves a quarter of a level or tone step. Strength moves a tenth.</p>
+
+        <fieldset class="group">
+          <legend>Where the colour goes</legend>
+          <div class="places" id="places" role="radiogroup" aria-label="Placement"></div>
+        </fieldset>
+
+        <div class="slider">
+          <label for="amount"><span id="amountLbl">How much hair</span> <output id="amountOut"></output></label>
+          <input type="range" id="amount" min="0.05" max="1" step="0.05">
+          <p class="ends" aria-hidden="true"><span>A little</span><span>A lot</span></p>
+        </div>
+
+        <fieldset class="group">
+          <legend>Viewing</legend>
+          <div class="seg" id="viewSeg" role="radiogroup" aria-label="Side of the head"></div>
+        </fieldset>
+
+
+        <section class="group" aria-labelledby="slHead">
+          <h3 id="slHead">Shortlist</h3>
+          <p class="hint" id="slEmpty">Save shades to look at them side by side.</p>
+          <ul class="short" id="short"></ul>
+        </section>
+
+        <details class="aboutnum">
+          <summary>About this number</summary>
+          <p id="hNote"></p>
+          <p>Drag on the pad, or use the arrow keys (shift for bigger steps). Closer shows a small area around the marker, for finer choices.</p>
+        </details>
+        <p class="next"><button type="button" class="btn primary" data-go="say">Next: for your hairdresser</button></p>
+      </div>
+
+      <div id="cmpBox" hidden></div>
+    </section>
+
+    <section class="panel" id="p-say" role="tabpanel" aria-labelledby="t-say" tabindex="-1" hidden>
+      <h2>For your hairdresser</h2>
+      <div class="row acts" id="acts">
+        <button type="button" class="btn" id="copy">Copy as text</button>
+        <button type="button" class="btn" id="image">Save as image</button>
+        <button type="button" class="btn" id="share" hidden>Share</button>
+        <button type="button" class="btn" id="print">Print</button>
+      </div>
+      <p class="status" id="actMsg" role="status"></p>
+      <div id="spec"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Codes use L’Oréal Professionnel numbering. This page is not connected to L’Oréal, Wella or Schwarzkopf. Everything stays in your browser.</p>
+    <p><a href="../">Who made this</a>. An unofficial project made in December 2026.</p>
+  </footer>
+</div>
+<script src="colour.js?v=ab9c4c10"></script>
+<script src="hair.js?v=542af307"></script>
+<script src="app.js?v=f367f357"></script>
+</body>
+</html>

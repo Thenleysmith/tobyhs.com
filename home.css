@@ -26,6 +26,7 @@ nav a:hover { background: var(--hot); color: var(--plate); }
 .go { display: inline-flex; align-items: center; min-height: 46px; padding: 0 26px; border-radius: 23px; background: #ffd60a; color: #0c1444; }
 .feature:hover .go { background: #fff; }
 .feature.pine { background: #08433d; grid-template-columns: 1fr 1.1fr; } .pine div { max-width: none; padding-left: var(--edge); padding-right: max(24px, 4vw); } .pine p { max-width: 27em; } .pine .go { background: #ffc933; color: #0b2b28; }
+.feature.copper { background: #3b2419; } .copper .go { background: #f08a3c; color: #2a160c; }
 .feature:focus-visible { outline-offset: -6px; outline-color: #ffd60a; }
 
 .cv { padding: clamp(56px, 9vw, 112px) var(--edge) 72px; }
